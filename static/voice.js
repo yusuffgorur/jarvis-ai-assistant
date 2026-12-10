@@ -486,18 +486,19 @@ class JarvisVoiceEngine {
     // ---- MODE 1: ACTIVE COMMAND RECORDING ----
     if (this.mode === "command") {
       this.cmdBuffers.push(chunk);
-      const baseThresh = Math.max(0.015, this.noiseFloor * 2.0);
-      // Track speaker peak so end-of-speech still triggers in ~450ms even when music plays on speakers!
+      const baseThresh = Math.max(0.011, this.noiseFloor * 1.65);
+      // Track speaker peak with gentle decay so one loud syllable never cuts off softer words!
       if (!this.cmdSpeechDetected) {
-        if (rms > baseThresh) {
+        if (rms > Math.max(0.013, this.noiseFloor * 1.85)) {
           this.cmdSpeechDetected = true;
+          this.cmdSpeechStartTime = now;
           this.cmdPeakRms = rms;
           this.cmdLastVoiceTime = now;
-          this.onTranscript("Ses algılandı...");
+          this.onTranscript("Sizi dinliyorum... (bitince durun)");
         }
       } else {
-        if (rms > this.cmdPeakRms) this.cmdPeakRms = rms;
-        const holdThresh = Math.max(baseThresh, this.cmdPeakRms * 0.28);
+        this.cmdPeakRms = Math.max(rms, this.cmdPeakRms * 0.992);
+        const holdThresh = Math.max(baseThresh, Math.min(0.065, this.cmdPeakRms * 0.16));
         if (rms > holdThresh) {
           this.cmdLastVoiceTime = now;
         }
@@ -543,8 +544,9 @@ class JarvisVoiceEngine {
     const silenceMs = now - this.wakeLastVoiceTime;
     const totalMs = now - this.wakeStartTime;
 
-    // Utterance ended (~720ms silence so soft trailing "vis" syllable is NEVER clipped!) or reached 4.2s
-    if ((silenceMs >= 720 && totalMs >= 380) || totalMs >= 4200) {
+    // Short "Jarvis" triggers snappily (~750ms silence); longer inline sentences ("Jarvis, ...") get 1150ms pause tolerance up to 7.5s!
+    const neededSilence = totalMs >= 1600 ? 1150 : 750;
+    if ((silenceMs >= neededSilence && totalMs >= 380) || totalMs >= 7500) {
       const captured = this.wakeBuffers;
       this.wakeCapturing = false;
       this.wakeBuffers = [];
@@ -586,7 +588,7 @@ class JarvisVoiceEngine {
         await this.speakAndWait(`Dinliyorum, ${this.userName}.`);
         // Tiny 150ms room-echo settle so mic doesn't catch tail of "Efendim"
         await new Promise((r) => setTimeout(r, 150));
-        this._startCommandCapture(`Dinliyorum, ${this.userName} — komutunuzu söyleyin...`, 6000);
+        this._startCommandCapture(`Dinliyorum, ${this.userName} — komutunuzu söyleyin...`, 7500);
       }
     } catch {
       // Ignore transient network hiccup on background wake check
@@ -612,12 +614,13 @@ class JarvisVoiceEngine {
     this._startCommandCapture("Dinliyorum... konuşun");
   }
 
-  _startCommandCapture(promptText, noSpeechTimeoutMs = 4800) {
+  _startCommandCapture(promptText, noSpeechTimeoutMs = 7500) {
     this.stopSpeaking();
     this.wakeCapturing = false;
     this.wakeBuffers = [];
     this.cmdBuffers = [];
     this.cmdSpeechDetected = false;
+    this.cmdSpeechStartTime = 0;
     this.cmdPeakRms = 0;
     this.cmdStartTime = performance.now();
     this.cmdLastVoiceTime = performance.now();
@@ -636,9 +639,11 @@ class JarvisVoiceEngine {
 
       const now = performance.now();
       const totalElapsed = now - this.cmdStartTime;
+      const speechElapsed = this.cmdSpeechDetected ? now - this.cmdSpeechStartTime : 0;
       const silenceMs = now - this.cmdLastVoiceTime;
 
-      if (this.cmdSpeechDetected && silenceMs >= 460 && totalElapsed >= 380) {
+      // Natural 1.25s pause tolerance so multi-word sentences & mid-sentence breaths are NEVER cut off!
+      if (this.cmdSpeechDetected && silenceMs >= 1250 && speechElapsed >= 550) {
         this._finishCommandCapture(true);
         return;
       }
@@ -646,7 +651,7 @@ class JarvisVoiceEngine {
         this._finishCommandCapture(false, 'Ses algılanmadı. "Jarvis" deyin veya reaktöre tıklayın.');
         return;
       }
-      if (totalElapsed >= 6500) {
+      if (totalElapsed >= 14000) {
         this._finishCommandCapture(true);
         return;
       }

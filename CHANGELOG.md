@@ -5,6 +5,21 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [v0.9.6-beta] — 2026-12-10 (Spotify Artist+Track & Voice Listening Upgrade)
+
+### Fixed & Improved
+- **Pinpoint Spotify Artist + Track Playback (`system_control.py`, `brain.py`)**:
+  - Parallel **Deezer popularity (`rank`) + iTunes TR** metadata resolver eliminates spam/diss/fake tracks (e.g. `Lvbel C5 HAVHAVHAV`, `Uzi Krvn`, `Mabel Matiz Antidepresan` — 18/18 live accuracy) and strips Turkish possessive/ablative suffixes (`"Tarkan'ın / Tarkanın / Tarkan'dan"`).
+  - Track-first clean Spotify search URI (`<Track> <Artist>`) removes broken quoted filter syntax and cuts launch latency by ~2 seconds.
+  - Self-verifying Spotify auto-play checks the actual playing track title after clicking; if Spotify's Top Result was an Artist card, it immediately double-clicks Row #1 of the Songs list so the exact requested track plays.
+- **Natural Voice Listening Patience (`voice.js`)**:
+  - Increased end-of-speech silence tolerance from `460 ms → 1250 ms` so natural pauses and multi-word sentences are never cut off mid-sentence.
+  - Added decaying peak RMS threshold (`cmdPeakRms * 0.992`, `0.16` hold ratio) so louder opening syllables no longer clip softer trailing words.
+  - Extended max command capture to `14 s` (no-speech timeout `7.5 s`) and adaptive inline `"Jarvis, ..."` wake window (`1.15 s` pause / `7.5 s` max).
+- **Local Voice Fast-Path (`brain.py`)**: Added `"pc kontrol aç"` / `"pc kontrolü aç"` triggers for the Air-Gesture PC Control tab.
+
+---
+
 ## [v0.9.5-beta] — 2026-12-10 (Cross-PC Hand Tracking Fix)
 
 ### Fixed

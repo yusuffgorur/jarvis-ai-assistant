@@ -898,102 +898,168 @@ def _extract_primary_artist(artist: str) -> str:
     return (parts[0] if parts else artist or "").strip()
 
 
-def _score_song_candidate(user_query: str, track_name: str, artist_name: str) -> float:
-    """Rank iTunes/Deezer candidates so original studio tracks beat covers, karaoke, and remixes."""
+def _strip_tr_query_suffixes(query: str) -> str:
+    """Clean common Turkish possessive/ablative suffixes on artist words (e.g. 'tarkanın şımarık' -> 'tarkan şımarık')."""
+    words = (query or "").strip().split()
+    if len(words) < 2:
+        return (query or "").strip()
+    cleaned: list[str] = []
+    for idx, w in enumerate(words):
+        # Only strip possessive/ablative on earlier words (likely artist name) when longer than 4 chars
+        if idx < len(words) - 1 and len(w) >= 5:
+            w2 = re.sub(r"(?:'|\u2019)?(?:n[ıiuü]n|y[ıiuü]n|[ıiuü]n|d[ae]n|t[ae]n)$", "", w, flags=re.IGNORECASE)
+            if len(w2) >= 3:
+                cleaned.append(w2)
+                continue
+        cleaned.append(w)
+    return " ".join(cleaned)
+
+
+def _score_song_candidate(user_query: str, track_name: str, artist_name: str, rank: int = 0) -> float:
+    """Rank Deezer/iTunes candidates so real studio tracks beat fake artist-stuffed spam, diss tracks, and covers."""
     uq = _norm_music_text(user_query)
+    uq_alt = _norm_music_text(_strip_tr_query_suffixes(user_query))
     tn = _norm_music_text(track_name)
     an = _norm_music_text(artist_name)
     if not tn:
         return -999.0
 
-    q_words = [w for w in uq.split() if len(w) >= 2]
+    q_words = [w for w in uq_alt.split() if len(w) >= 2]
+    if not q_words:
+        q_words = [w for w in uq.split() if len(w) >= 2]
     t_words = set(tn.split())
     a_words = set(an.split())
 
     score = 0.0
     matched_t = 0
     matched_a = 0
+    matched_total = 0
     for w in q_words:
-        if w in t_words or (len(w) >= 4 and any(w in tw or tw in w for tw in t_words)):
-            score += 3.2
-            matched_t += 1
-        elif w in a_words or (len(w) >= 4 and any(w in aw or aw in w for aw in a_words)):
-            score += 2.6
+        in_t = w in t_words or (len(w) >= 4 and any(len(tw) >= 4 and (w in tw or tw in w) for tw in t_words))
+        in_a = w in a_words or (len(w) >= 4 and any(len(aw) >= 4 and (w in aw or aw in w) for aw in a_words))
+        if in_a and not in_t:
+            score += 3.4
             matched_a += 1
+            matched_total += 1
+        elif in_t and not in_a:
+            score += 3.4
+            matched_t += 1
+            matched_total += 1
+        elif in_t and in_a:
+            score += 3.6
+            matched_t += 1
+            matched_a += 1
+            matched_total += 1
 
-    # Bonus for clean full-title match & both artist+track hit
-    if tn == uq or (tn in uq and len(tn) >= 4):
-        score += 4.5
+    # Strong reward for covering ALL spoken query words across Artist + Track
+    if q_words:
+        score += (matched_total / len(q_words)) * 6.0
+
+    # Big bonus when BOTH Artist and Track match cleanly (exact Artist + Song intent!)
     if matched_t > 0 and matched_a > 0:
-        score += 3.0
+        score += 5.5
+    elif matched_t == 0:
+        # NEVER pick a random other song by the same artist when ZERO track-title words match!
+        score -= 12.0
+    elif len(q_words) >= 2 and matched_a == 0:
+        # Penalize spam tracks that stuff the artist name into the track title under an unknown uploader (e.g. 'Marshlemon - Uzi Krvn')
+        score -= 4.5
 
-    # Penalize karaoke/tribute/cover/sped-up/remix unless explicitly requested
-    junk_words = ("karaoke", "tribute", "ringtone", "lullaby", "8d", "nightcore", "piano version", "instrumental")
+    # Exact title match bonus ONLY when user wasn't trying to name an artist+track stuffed into a fake title
+    if tn == uq_alt and (len(q_words) == 1 or matched_a > 0):
+        score += 4.0
+
+    # Real global popularity boost from Deezer rank (beats obscure covers/remixes by a mile!)
+    if rank and rank > 0:
+        import math
+        score += min(5.2, math.log10(max(10, int(rank))) * 0.85)
+
+    # Penalize karaoke/tribute/diss/vs/cover/remix unless explicitly requested
+    junk_words = ("karaoke", "tribute", "ringtone", "lullaby", "8d", "nightcore", "piano version", "instrumental", "diss", " vs ")
+    combined_padded = f" {tn} {an} "
     for jw in junk_words:
-        if jw in (tn + " " + an) and jw not in uq:
-            score -= 8.0
-    soft_mods = ("remix", "slowed", "sped up", "cover", "live", "acoustic", "akustik", "mashup")
+        if jw in combined_padded and jw.strip() not in uq:
+            score -= 9.0
+    soft_mods = ("remix", "slowed", "sped up", "cover", "live", "acoustic", "akustik", "mashup", "trap music", "parodi")
     for sm in soft_mods:
         if sm in tn and sm not in uq:
-            score -= 2.5
+            score -= 3.5
 
     # Prefer shorter, cleaner original titles when tied
-    score -= min(2.0, len(tn) * 0.015)
+    score -= min(2.2, len(tn) * 0.02)
     return score
 
 
 def _normalize_song_metadata(query: str) -> dict[str, str] | None:
-    """Resolve spoken/typo'd song queries to exact official Artist + Track via iTunes (TR) + Deezer fallback."""
+    """Resolve spoken/typo'd song queries to exact official Artist + Track via parallel Deezer (ranked) + iTunes (TR)."""
     headers = {
         "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36"
     }
-    candidates: list[dict[str, str]] = []
+    search_q = _strip_tr_query_suffixes(query) or query.strip()
 
-    # 1. iTunes Search API (fast ~0.35s, excellent Turkish & global catalog)
-    try:
-        it_url = "https://itunes.apple.com/search?" + urllib.parse.urlencode(
-            {"term": query.strip(), "entity": "song", "limit": 8, "country": "TR"}
-        )
-        it_req = urllib.request.Request(it_url, headers=headers)
-        it_data = json.loads(urllib.request.urlopen(it_req, timeout=4.5).read().decode("utf-8", errors="ignore"))
-        for item in it_data.get("results") or []:
-            t_name = (item.get("trackName") or "").strip()
-            a_name = (item.get("artistName") or "").strip()
-            if t_name and a_name:
-                candidates.append(
-                    {
-                        "track_name": t_name,
-                        "artist_name": a_name,
-                        "thumbnail": (item.get("artworkUrl100") or "").replace("100x100", "300x300"),
-                    }
-                )
-    except Exception:
-        pass
-
-    # 2. Deezer Public Search API fallback if iTunes returned nothing
-    if not candidates:
+    def _fetch_deezer() -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
         try:
-            dz_url = "https://api.deezer.com/search?" + urllib.parse.urlencode({"q": query.strip(), "limit": 8})
+            dz_url = "https://api.deezer.com/search?" + urllib.parse.urlencode({"q": search_q, "limit": 10})
             dz_req = urllib.request.Request(dz_url, headers=headers)
-            dz_data = json.loads(urllib.request.urlopen(dz_req, timeout=4.5).read().decode("utf-8", errors="ignore"))
+            dz_data = json.loads(urllib.request.urlopen(dz_req, timeout=4.0).read().decode("utf-8", errors="ignore"))
             for item in dz_data.get("data") or []:
                 t_name = (item.get("title") or "").strip()
                 a_name = ((item.get("artist") or {}).get("name") or "").strip()
                 if t_name and a_name:
-                    candidates.append(
+                    out.append(
                         {
                             "track_name": t_name,
                             "artist_name": a_name,
                             "thumbnail": (item.get("album") or {}).get("cover_medium", ""),
+                            "rank": int(item.get("rank") or 0),
+                            "source": "deezer",
                         }
                     )
         except Exception:
             pass
+        return out
+
+    def _fetch_itunes() -> list[dict[str, Any]]:
+        out: list[dict[str, Any]] = []
+        try:
+            it_url = "https://itunes.apple.com/search?" + urllib.parse.urlencode(
+                {"term": search_q, "entity": "song", "limit": 10, "country": "TR"}
+            )
+            it_req = urllib.request.Request(it_url, headers=headers)
+            it_data = json.loads(urllib.request.urlopen(it_req, timeout=4.0).read().decode("utf-8", errors="ignore"))
+            for idx, item in enumerate(it_data.get("results") or []):
+                t_name = (item.get("trackName") or "").strip()
+                a_name = (item.get("artistName") or "").strip()
+                if t_name and a_name:
+                    # Synthetic modest rank bonus for top iTunes results (Deezer real rank still wins ties cleanly)
+                    out.append(
+                        {
+                            "track_name": t_name,
+                            "artist_name": a_name,
+                            "thumbnail": (item.get("artworkUrl100") or "").replace("100x100", "300x300"),
+                            "rank": max(1000, 60000 - idx * 5000),
+                            "source": "itunes",
+                        }
+                    )
+        except Exception:
+            pass
+        return out
+
+    candidates: list[dict[str, Any]] = []
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        f_dz = pool.submit(_fetch_deezer)
+        f_it = pool.submit(_fetch_itunes)
+        for fut in (f_dz, f_it):
+            try:
+                candidates.extend(fut.result(timeout=4.5))
+            except Exception:
+                pass
 
     if not candidates:
         return None
 
-    best = max(candidates, key=lambda c: _score_song_candidate(query, c["track_name"], c["artist_name"]))
+    best = max(candidates, key=lambda c: _score_song_candidate(query, c["track_name"], c["artist_name"], int(c.get("rank") or 0)))
     clean_track = _clean_track_title(best["track_name"], query)
     primary_artist = _extract_primary_artist(best["artist_name"])
     return {
@@ -1006,14 +1072,14 @@ def _normalize_song_metadata(query: str) -> dict[str, str] | None:
     }
 
 
-def _verify_spotify_oembed(track_id: str, expected_track: str) -> dict[str, str] | None:
+def _verify_spotify_oembed(track_id: str, expected_track: str, expected_artist: str = "") -> dict[str, str] | None:
     """Confirm a candidate Spotify track ID via official oEmbed so we NEVER play a mismatched song."""
     headers = {"User-Agent": "Mozilla/5.0"}
     web_url = f"https://open.spotify.com/track/{track_id}"
     try:
         oembed_url = "https://open.spotify.com/oembed?" + urllib.parse.urlencode({"url": web_url})
         meta = json.loads(
-            urllib.request.urlopen(urllib.request.Request(oembed_url, headers=headers), timeout=3.5)
+            urllib.request.urlopen(urllib.request.Request(oembed_url, headers=headers), timeout=3.0)
             .read()
             .decode("utf-8", errors="ignore")
         )
@@ -1041,83 +1107,19 @@ def _resolve_spotify_track(query: str) -> dict[str, Any] | None:
     meta = _normalize_song_metadata(query)
     expected_track = meta["track_name"] if meta else query.strip()
     primary_artist = meta["primary_artist"] if meta else ""
-    refined_query = f"{primary_artist} {expected_track}".strip() if meta else query.strip()
+    refined_query = f"{expected_track} {primary_artist}".strip() if meta else query.strip()
 
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36",
-        "Accept-Language": "tr-TR,tr;q=0.9,en-US;q=0.8",
-    }
-
-    # Fast parallel lookup for verified 22-char Spotify Track ID (2.8s budget)
-    candidate_ids: list[str] = []
-
-    def _search_bing_rss() -> list[str]:
-        try:
-            q = f'site:open.spotify.com "{expected_track}" {primary_artist}'.strip()
-            url = "https://www.bing.com/search?" + urllib.parse.urlencode({"format": "rss", "q": q})
-            xml = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=3.0).read().decode("utf-8", errors="ignore")
-            return re.findall(r"open\.spotify\.com(?:/intl-[a-z]+)?/track/([A-Za-z0-9]{22})", urllib.parse.unquote(xml))
-        except Exception:
-            return []
-
-    def _search_ddg() -> list[str]:
-        try:
-            url = "https://html.duckduckgo.com/html/?" + urllib.parse.urlencode({"q": f"site:open.spotify.com/track {refined_query}"})
-            html = urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=3.0).read().decode("utf-8", errors="ignore")
-            return re.findall(r"open\.spotify\.com(?:/intl-[a-z]+)?/track/([A-Za-z0-9]{22})", urllib.parse.unquote(html))
-        except Exception:
-            return []
-
-    with ThreadPoolExecutor(max_workers=2) as pool:
-        futs = [pool.submit(_search_bing_rss), pool.submit(_search_ddg)]
-        for fut in futs:
-            try:
-                for tid in fut.result(timeout=3.2):
-                    if tid not in candidate_ids:
-                        candidate_ids.append(tid)
-            except Exception:
-                pass
-
-    verified_id = ""
-    verified_title = ""
-    verified_thumb = ""
-    for tid in candidate_ids[:4]:
-        chk = _verify_spotify_oembed(tid, expected_track)
-        if chk:
-            verified_id = tid
-            verified_title = chk["title"]
-            verified_thumb = chk["thumbnail"]
-            break
-
-    if verified_id:
-        web_url = f"https://open.spotify.com/track/{verified_id}"
-        display_title = meta["display_title"] if meta else verified_title
-        resolved = {
-            "id": verified_id,
-            "uri": f"spotify:track:{verified_id}",
-            "url": web_url,
-            "embed_url": f"https://open.spotify.com/embed/track/{verified_id}",
-            "title": display_title,
-            "track_name": expected_track,
-            "artist_name": meta["artist_name"] if meta else "",
-            "primary_artist": primary_artist,
-            "thumbnail": verified_thumb or (meta["thumbnail"] if meta else ""),
-            "exact": True,
-        }
-        _SPOTIFY_TRACK_CACHE[cache_key] = resolved
-        return resolved
-
-    # Even without a scraped 22-char ID, return the canonical iTunes/Deezer metadata so Spotify Desktop
-    # launches an exact field-filtered `track:"..." artist:"..."` search instead of raw messy text!
+    # Use clean Track-First query (`<Track> <Artist>`) WITHOUT quotes or `track:`/`artist:` operators,
+    # because Spotify Desktop's quoted field syntax breaks Turkish/collab matching & hides Top Result!
+    # Also skips dead Bing/DDG scraping so resolution completes in ~0.35s!
     if meta:
-        # Build Spotify official field-filtered search query (guarantees track Top Result, never Artist card)
         t_clean = meta["track_name"].replace('"', "").strip()
         a_clean = meta["primary_artist"].replace('"', "").strip()
-        field_q = f'track:"{t_clean}" artist:"{a_clean}"' if a_clean else f'track:"{t_clean}"'
+        clean_search = f"{t_clean} {a_clean}".strip() if a_clean else t_clean
         resolved = {
             "id": "",
-            "uri": f"spotify:search:{urllib.parse.quote(field_q, safe='')}",
-            "url": f"https://open.spotify.com/search/{urllib.parse.quote(field_q, safe='')}",
+            "uri": f"spotify:search:{urllib.parse.quote(clean_search, safe='')}",
+            "url": f"https://open.spotify.com/search/{urllib.parse.quote(clean_search, safe='')}",
             "title": meta["display_title"],
             "track_name": t_clean,
             "artist_name": meta["artist_name"],
@@ -1194,12 +1196,28 @@ def _is_spotify_playing_title(title: str) -> bool:
     return " - " in t or " – " in t
 
 
-def _title_matches_expected(cur_title: str, expected_title: str) -> bool:
-    if not cur_title or not expected_title:
+def _title_matches_expected(cur_title: str, expected_track: str) -> bool:
+    """Strictly verify Spotify's 'Artist - Track' window title matches the EXPECTED TRACK NAME (never fooled by artist-only match!)."""
+    if not cur_title or not expected_track:
         return False
-    cur_l = cur_title.lower()
-    words = [w for w in re.findall(r"[a-zA-Z0-9çğıöşüÇĞİÖŞÜ]{3,}", expected_title.lower()) if w not in ("the", "and", "feat", "remix")]
-    return any(w in cur_l for w in words)
+    # Extract only the Track portion after ' - ' / ' – ' when available
+    track_part = cur_title
+    for sep in (" - ", " – ", " — "):
+        if sep in cur_title:
+            track_part = cur_title.split(sep, 1)[1]
+            break
+    cur_norm = _norm_music_text(track_part)
+    # If expected_track accidentally includes 'Artist — Track', take the Track half too
+    exp_part = expected_track
+    for sep in (" — ", " - ", " – "):
+        if sep in expected_track:
+            exp_part = expected_track.split(sep, 1)[1]
+            break
+    exp_words = [w for w in _norm_music_text(exp_part).split() if len(w) >= 2 and w not in ("the", "and", "feat", "remix")]
+    if not exp_words:
+        return False
+    hits = sum(1 for w in exp_words if w in cur_norm)
+    return hits >= max(1, (len(exp_words) + 1) // 2)
 
 
 def _find_spotify_green_play_button(bbox: tuple[int, int, int, int]) -> tuple[int, int, bool] | None:
@@ -1320,11 +1338,9 @@ def _auto_click_spotify_play(
             hwnd, bbox = win
             cur_title = _get_window_title(hwnd)
 
-            # Check 1: Spotify already auto-started playing the track (title changed to "Artist - Track")!
-            if _is_spotify_playing_title(cur_title) and (
-                cur_title != prev_title or _title_matches_expected(cur_title, expected_title)
-            ):
-                add_log("SYS.SPOTIFY", f"Parça zaten otomatik oynatılıyor ({cur_title}) — tekrar tıklanmadı")
+            # Check 1: Spotify already auto-started playing the EXACT expected track!
+            if _is_spotify_playing_title(cur_title) and _title_matches_expected(cur_title, expected_title):
+                add_log("SYS.SPOTIFY", f"İstenen parça zaten oynatılıyor ({cur_title}) — tekrar tıklanmadı")
                 return
 
             # Restore if minimized and bring to foreground
@@ -1338,20 +1354,31 @@ def _auto_click_spotify_play(
             if win2:
                 hwnd, bbox = win2
                 cur_title = _get_window_title(hwnd)
-                if _is_spotify_playing_title(cur_title) and (
-                    cur_title != prev_title or _title_matches_expected(cur_title, expected_title)
-                ):
+                if _is_spotify_playing_title(cur_title) and _title_matches_expected(cur_title, expected_title):
                     add_log("SYS.SPOTIFY", f"Parça otomatik oynatmaya başladı ({cur_title})")
                     return
 
-            # On Search page, hover across the Top Result card (handles narrow/wide sidebar layouts!)
-            # so Spotify reveals the big green Play button on the exact track card.
+            def _click_at(px: int, py: int, double: bool = False) -> None:
+                user32.SetCursorPos(px, py)
+                time.sleep(0.06)
+                user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+                time.sleep(0.04)
+                user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+                if double:
+                    time.sleep(0.06)
+                    user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
+                    time.sleep(0.04)
+                    user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+
+            # On Search page: first try Top Result card, THEN verify Spotify's actual playing title!
+            # If Top Result was an Artist card that played a DIFFERENT song, immediately double-click
+            # Row #1 of the "Songs / Şarkılar" list on the right so the EXACT song plays!
             btn_info = None
             if is_search_page:
                 l, t, r, b = bbox
                 for fx, fy in ((0.29, 0.34), (0.37, 0.34), (0.29, 0.42), (0.43, 0.34)):
                     user32.SetCursorPos(l + int((r - l) * fx), t + int((b - t) * fy))
-                    time.sleep(0.24)
+                    time.sleep(0.22)
                     btn_info = _find_spotify_green_play_button(bbox)
                     if btn_info:
                         break
@@ -1360,22 +1387,42 @@ def _auto_click_spotify_play(
 
             if btn_info:
                 cx, cy, is_pause_icon = btn_info
-                # Check 2: If the green button already displays the Pause (||) icon, DO NOT click it!
-                if is_pause_icon:
-                    add_log("SYS.SPOTIFY", f"Duraklat (||) simgesi algılandı — parça zaten çalıyor, tıklanmadı")
+                if is_pause_icon and _title_matches_expected(_get_window_title(hwnd), expected_title):
+                    add_log("SYS.SPOTIFY", "Duraklat (||) simgesi algılandı — istenen parça zaten çalıyor")
                     return
 
-                user32.SetCursorPos(cx, cy)
-                time.sleep(0.08)
-                user32.mouse_event(MOUSEEVENTF_LEFTDOWN, 0, 0, 0, 0)
-                time.sleep(0.05)
-                user32.mouse_event(MOUSEEVENTF_LEFTUP, 0, 0, 0, 0)
+                _click_at(cx, cy, double=False)
+                if is_search_page and expected_title:
+                    time.sleep(0.85)
+                    after_title = _get_window_title(hwnd)
+                    if not (_is_spotify_playing_title(after_title) and _title_matches_expected(after_title, expected_title)):
+                        # Top Result was likely the Artist profile card -> double-click Row #1 under "Songs / Şarkılar"!
+                        l, t, r, b = bbox
+                        for sx, sy in ((0.62, 0.31), (0.58, 0.34), (0.64, 0.28)):
+                            _click_at(l + int((r - l) * sx), t + int((b - t) * sy), double=True)
+                            time.sleep(0.75)
+                            chk_t = _get_window_title(hwnd)
+                            if _is_spotify_playing_title(chk_t) and _title_matches_expected(chk_t, expected_title):
+                                add_log("SYS.SPOTIFY", f"Şarkılar listesi 1. sıradan doğru parça açıldı ({chk_t})")
+                                user32.SetCursorPos(orig_pt.x, orig_pt.y)
+                                return
                 time.sleep(0.08)
                 user32.SetCursorPos(orig_pt.x, orig_pt.y)
                 add_log("SYS.SPOTIFY", f"Oynat (▶) butonu otomatik tıklandı ({cx},{cy})")
                 return
 
-            time.sleep(0.6)
+            # If no green button appeared on Search page after 3 attempts, directly double-click Row #1 of Songs!
+            if is_search_page and attempt >= 2:
+                l, t, r, b = bbox
+                _click_at(l + int((r - l) * 0.62), t + int((b - t) * 0.31), double=True)
+                time.sleep(0.75)
+                chk_t = _get_window_title(hwnd)
+                if _is_spotify_playing_title(chk_t) and _title_matches_expected(chk_t, expected_title):
+                    add_log("SYS.SPOTIFY", f"Doğrudan Şarkılar 1. satırdan oynatıldı ({chk_t})")
+                    user32.SetCursorPos(orig_pt.x, orig_pt.y)
+                    return
+
+            time.sleep(0.55)
     except Exception as exc:
         add_log("SYS.SPOTIFY", f"Otomatik oynatma hatası: {exc}", "WARN")
 
@@ -1401,7 +1448,7 @@ def play_spotify(query: str) -> dict[str, Any]:
                 os.startfile(track["uri"])
                 threading.Thread(
                     target=_auto_click_spotify_play,
-                    kwargs={"is_search_page": is_search, "prev_title": prev_title, "expected_title": track["title"]},
+                    kwargs={"is_search_page": is_search, "prev_title": prev_title, "expected_title": track.get("track_name") or track["title"]},
                     daemon=True,
                 ).start()
                 mode_tag = "doğrudan parça" if not is_search else "nokta atışı filtreli arama"

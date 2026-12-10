@@ -690,6 +690,9 @@ def _try_local_command(
             "hava faresi ac",
             "el hareketleriyle kontrol",
             "el hareketi kontrol",
+            "pc kontrol ac",
+            "pc kontrolu ac",
+            "pc kontrol modunu ac",
         )
     ):
         execute_tool("control_hologram", {"action": "open_pc_gesture"})
@@ -962,6 +965,7 @@ def _try_local_command(
                 flags=re.IGNORECASE,
             ).strip()
             song_q = re.sub(r"'(?:n?[ıiuü]n|y?[ıiuü]|d[ae]n|t[ae]n)\b", "", song_q, flags=re.IGNORECASE).strip()
+            song_q = re.sub(r"\s+(?:dan|den|tan|ten)\s+", " ", song_q, flags=re.IGNORECASE).strip()
             if song_q and len(song_q) >= 2 and _normalize_tr(song_q) not in ("spotify", "bir sarki", "muzik", "sarki", "parca"):
                 out = execute_tool("play_spotify", {"query": song_q})
                 return {"reply": out["result"]["message"], "card": out.get("card"), "provider": "local"}
