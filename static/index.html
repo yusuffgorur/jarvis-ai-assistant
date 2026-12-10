@@ -1,0 +1,639 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="cyan">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>J.A.R.V.I.S. // MARK VII — Stark Industries OS</title>
+  <link rel="icon" type="image/x-icon" href="/jarvis.ico" />
+  <link rel="icon" type="image/png" href="/jarvis.png" />
+  <link rel="manifest" href="/manifest.json" />
+  <meta name="theme-color" content="#020810" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Orbitron:wght@500;700;900&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="/styles.css?v=41" />
+</head>
+<body class="jarvis-sleeping">
+  <!-- Holographic Grid, Scanlines & Iron Man Helmet Visor SVG Frame -->
+  <div class="hud-bg-grid" aria-hidden="true"></div>
+  <div class="hud-scanlines" aria-hidden="true"></div>
+  <div class="hud-sweep-beam" aria-hidden="true"></div>
+  <svg class="visor-frame" viewBox="0 0 1920 1080" preserveAspectRatio="none" aria-hidden="true">
+    <!-- Left & Right Curved Iron Man Visor Horizon Arcs -->
+    <path class="visor-arc" d="M 55 150 Q 12 540 55 930" />
+    <path class="visor-arc thin" d="M 78 210 Q 42 540 78 870" />
+    <path class="visor-arc" d="M 1865 150 Q 1908 540 1865 930" />
+    <path class="visor-arc thin" d="M 1842 210 Q 1878 540 1842 870" />
+    <!-- Top & Bottom Subtle Optical Bracket Lines -->
+    <path class="visor-bracket" d="M 28 70 L 28 24 L 110 24" />
+    <path class="visor-bracket" d="M 1892 70 L 1892 24 L 1810 24" />
+    <path class="visor-bracket" d="M 28 1010 L 28 1056 L 110 1056" />
+    <path class="visor-bracket" d="M 1892 1010 L 1892 1056 L 1810 1056" />
+    <!-- Left Altitude Ticks -->
+    <g class="visor-ticks">
+      <line x1="20" y1="300" x2="38" y2="300" /><line x1="24" y1="340" x2="36" y2="340" />
+      <line x1="24" y1="380" x2="36" y2="380" /><line x1="20" y1="420" x2="40" y2="420" />
+      <line x1="24" y1="460" x2="36" y2="460" /><line x1="24" y1="500" x2="36" y2="500" />
+      <line x1="16" y1="540" x2="44" y2="540" /><line x1="24" y1="580" x2="36" y2="580" />
+      <line x1="24" y1="620" x2="36" y2="620" /><line x1="20" y1="660" x2="40" y2="660" />
+      <line x1="24" y1="700" x2="36" y2="700" /><line x1="24" y1="740" x2="36" y2="740" />
+      <line x1="20" y1="780" x2="38" y2="780" />
+      <!-- Right Pitch Ticks -->
+      <line x1="1882" y1="300" x2="1900" y2="300" /><line x1="1884" y1="340" x2="1896" y2="340" />
+      <line x1="1884" y1="380" x2="1896" y2="380" /><line x1="1880" y1="420" x2="1900" y2="420" />
+      <line x1="1884" y1="460" x2="1896" y2="460" /><line x1="1884" y1="500" x2="1896" y2="500" />
+      <line x1="1876" y1="540" x2="1904" y2="540" /><line x1="1884" y1="580" x2="1896" y2="580" />
+      <line x1="1884" y1="620" x2="1896" y2="620" /><line x1="1880" y1="660" x2="1900" y2="660" />
+      <line x1="1884" y1="700" x2="1896" y2="700" /><line x1="1884" y1="740" x2="1896" y2="740" />
+      <line x1="1882" y1="780" x2="1900" y2="780" />
+    </g>
+  </svg>
+
+  <!-- Minimal Floating Clap Micro-Dots (Only visible while sleeping, no box, no buttons) -->
+  <div id="standbyDots" class="standby-dots" aria-hidden="true">
+    <span id="clapDot1" class="s-dot"></span>
+    <span id="clapDot2" class="s-dot"></span>
+  </div>
+
+  <!-- Main HUD Shell -->
+  <div class="hud-shell">
+    <!-- Top Tactical Header -->
+    <header class="hud-topbar">
+      <div class="topbar-left">
+        <div class="brand-mark">
+          <span class="pulse-dot"></span>
+          <div>
+            <div class="brand-title">J.A.R.V.I.S.</div>
+            <div class="brand-sub">MARK VII // HYBRID CORE</div>
+          </div>
+        </div>
+        <div class="status-chip" id="brainBadge" title="Aktif Yapay Zeka Motoru">
+          <span class="chip-label">AI CORE</span>
+          <span class="chip-val" id="brainName">LOCAL</span>
+        </div>
+        <div class="status-chip" id="hostBadge">
+          <span class="chip-label">NODE</span>
+          <span class="chip-val" id="hostName">STARK-PC</span>
+        </div>
+      </div>
+
+      <div class="topbar-center">
+        <div class="clock-block">
+          <span id="hudClock" class="hud-clock">00:00:00</span>
+          <span id="hudDate" class="hud-date">YÜKLENİYOR...</span>
+        </div>
+        <button id="weatherPill" class="weather-pill" title="Hava durumunu yenile">
+          <span class="wx-city" id="wxCity">İSTANBUL</span>
+          <span class="wx-temp" id="wxTemp">--°C</span>
+          <span class="wx-cond" id="wxCond">Bağlanıyor...</span>
+        </button>
+      </div>
+
+      <div class="topbar-right">
+        <div class="theme-switcher" title="HUD Protokol Modu">
+          <button class="theme-dot cyan active" data-theme-btn="cyan" title="Normal (Siyan)"></button>
+          <button class="theme-dot amber" data-theme-btn="amber" title="Analiz (Altın)"></button>
+          <button class="theme-dot combat" data-theme-btn="combat" title="Savaş / Parti Protokolü (Kırmızı)"></button>
+        </div>
+        <button id="btnWakeToggle" class="icon-btn active" title='"Jarvis" Uyandırma Modu'>
+          <span>WAKE</span>
+        </button>
+        <button id="btnTtsToggle" class="icon-btn active" title="Sesli Yanıt (TTS)">
+          <span>TTS</span>
+        </button>
+        <button id="btnSfxToggle" class="icon-btn active" title="HUD Ses Efektleri">
+          <span>SFX</span>
+        </button>
+        <button id="btnHologram" class="stark-btn small primary" title="Stark Hologram Atölyesi (Kamera & El Kontrolü)">
+          <svg class="hud-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>
+          HOLOGRAM
+        </button>
+        <button id="btnFullscreen" class="icon-btn" title="Tam Ekran">
+          <svg class="hud-ico" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        </button>
+        <button id="btnSettings" class="stark-btn small" title="Ayarlar & API Anahtarları">
+          <svg class="hud-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          AYARLAR
+        </button>
+      </div>
+    </header>
+
+    <!-- 3-Column Tactical Main Grid -->
+    <main class="hud-main">
+      <!-- LEFT WING: Telemetry & PC Control -->
+      <aside class="hud-col left-col">
+        <!-- Hardware Telemetry Panel -->
+        <section class="hud-panel">
+          <div class="panel-header">
+            <span class="panel-title">SİSTEM TELEMETRİSİ</span>
+            <span class="panel-tag" id="uptimeTag">UPTIME --</span>
+          </div>
+
+          <div class="telemetry-hero">
+            <div class="gauge-wrap">
+              <svg class="ring-gauge" viewBox="0 0 120 120">
+                <circle class="ring-bg" cx="60" cy="60" r="50"></circle>
+                <circle class="ring-fill" id="cpuRing" cx="60" cy="60" r="50"></circle>
+              </svg>
+              <div class="gauge-center">
+                <div class="gauge-val" id="cpuPct">0%</div>
+                <div class="gauge-lbl">CPU</div>
+              </div>
+            </div>
+
+            <div class="metric-bars">
+              <div class="metric-row">
+                <div class="metric-head"><span>BELLEK (RAM)</span><span id="ramText">0 / 0 GB</span></div>
+                <div class="bar-track"><div class="bar-fill" id="ramBar"></div></div>
+              </div>
+              <div class="metric-row">
+                <div class="metric-head"><span>DİSK (C:)</span><span id="diskText">0%</span></div>
+                <div class="bar-track"><div class="bar-fill" id="diskBar"></div></div>
+              </div>
+              <div class="metric-row">
+                <div class="metric-head"><span>BATARYA / GÜÇ</span><span id="battText">AC GÜÇ</span></div>
+                <div class="bar-track"><div class="bar-fill" id="battBar"></div></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Per-core micro-bars -->
+          <div class="cores-section">
+            <div class="sub-label">
+              <span>ÇEKİRDEK YÜKÜ</span>
+              <span id="cpuFreq">-- MHz</span>
+            </div>
+            <div class="cores-grid" id="coresGrid"></div>
+          </div>
+
+          <!-- Network Throughput -->
+          <div class="net-row">
+            <div class="net-box">
+              <span class="net-lbl">↓ İNDİRME</span>
+              <span class="net-val" id="netDown">0.0 KB/s</span>
+            </div>
+            <div class="net-box">
+              <span class="net-lbl">↑ GÖNDERME</span>
+              <span class="net-val" id="netUp">0.0 KB/s</span>
+            </div>
+          </div>
+
+          <!-- Top Processes -->
+          <div class="proc-section">
+            <div class="sub-label"><span>AKTİF SÜREÇLER</span><span>RAM %</span></div>
+            <ul class="proc-list" id="procList"></ul>
+          </div>
+        </section>
+
+        <!-- Quick PC Controls Panel -->
+        <section class="hud-panel">
+          <div class="panel-header">
+            <span class="panel-title">PC KONTROL MATRİSİ</span>
+            <span class="panel-tag">WIN-API</span>
+          </div>
+          <div class="control-grid">
+            <button class="ctrl-btn" data-quick="screenshot">
+              <svg class="hud-ico" viewBox="0 0 24 24"><path d="M4 7h3l2-2h6l2 2h3v12H4z"/><circle cx="12" cy="13" r="3.5"/></svg>
+              Ekran Gör.
+            </button>
+            <button class="ctrl-btn" data-quick="down">
+              <svg class="hud-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/></svg>
+              Ses Kıs
+            </button>
+            <button class="ctrl-btn" data-quick="mute">
+              <svg class="hud-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
+              Sustur
+            </button>
+            <button class="ctrl-btn" data-quick="up">
+              <svg class="hud-ico" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M15.5 8.5a5 5 0 0 1 0 7"/><path d="M19 5a10 10 0 0 1 0 14"/></svg>
+              Ses Aç
+            </button>
+            <button class="ctrl-btn" data-quick="prev">
+              <svg class="hud-ico" viewBox="0 0 24 24"><polygon points="19 20 9 12 19 4 19 20"/><line x1="5" y1="19" x2="5" y2="5"/></svg>
+              Önceki
+            </button>
+            <button class="ctrl-btn" data-quick="play_pause">
+              <svg class="hud-ico" viewBox="0 0 24 24"><polygon points="6 4 14 12 6 20 6 4"/><line x1="17" y1="5" x2="17" y2="19"/><line x1="20" y1="5" x2="20" y2="19"/></svg>
+              Oynat
+            </button>
+            <button class="ctrl-btn" data-quick="next">
+              <svg class="hud-ico" viewBox="0 0 24 24"><polygon points="5 4 15 12 5 20 5 4"/><line x1="19" y1="5" x2="19" y2="19"/></svg>
+              Sonraki
+            </button>
+            <button class="ctrl-btn" data-app="calculator">
+              <svg class="hud-ico" viewBox="0 0 24 24"><rect x="4" y="2" width="16" height="20" rx="2"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="11" x2="10" y2="11"/><line x1="14" y1="11" x2="16" y2="11"/><line x1="8" y1="16" x2="10" y2="16"/><line x1="14" y1="16" x2="16" y2="16"/></svg>
+              Hesap M.
+            </button>
+            <button class="ctrl-btn" data-app="chrome">
+              <svg class="hud-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+              Chrome
+            </button>
+            <button class="ctrl-btn" data-app="vscode">
+              <svg class="hud-ico" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+              VS Code
+            </button>
+            <button class="ctrl-btn" data-app="terminal">
+              <svg class="hud-ico" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+              Terminal
+            </button>
+            <button class="ctrl-btn danger" data-quick="lock">
+              <svg class="hud-ico" viewBox="0 0 24 24"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+              Kilitle
+            </button>
+          </div>
+        </section>
+      </aside>
+
+      <!-- CENTER STAGE: Arc Reactor + Voice + Neural Chat -->
+      <section class="hud-col center-col">
+        <!-- Arc Reactor Stage -->
+        <div class="reactor-stage">
+          <div class="reactor-corner tl">ARC REACTOR // MK-VII</div>
+          <div class="reactor-corner tr" id="coreStateBadge">STANDBY</div>
+          <div class="reactor-corner bl" id="wakeStatusText">UYANDIRMA: "JARVIS"</div>
+          <div class="reactor-corner br">CTRL+J // KONUŞ</div>
+
+          <div class="reactor-canvas-wrap" id="reactorTrigger" title="Konuşmak için tıklayın (Ctrl+J)">
+            <canvas id="reactorCanvas" width="420" height="420"></canvas>
+          </div>
+
+          <div class="voice-hud-bar">
+            <span class="voice-indicator" id="voiceDot"></span>
+            <span id="liveTranscript" class="live-transcript">
+              "Jarvis" diyerek seslenin veya reaktöre tıklayın...
+            </span>
+          </div>
+        </div>
+
+        <!-- Neural Conversation & Output Console -->
+        <section class="hud-panel console-panel">
+          <div class="panel-header">
+            <span class="panel-title">NÖRAL İLETİŞİM KONSOLU</span>
+            <div class="panel-actions">
+              <button id="btnClearChat" class="mini-btn" title="Sohbeti Temizle">TEMİZLE</button>
+            </div>
+          </div>
+
+          <div id="chatFeed" class="chat-feed"></div>
+
+          <!-- Quick Suggestion Chips -->
+          <div class="quick-chips" id="quickChips">
+            <button class="chip-btn" data-cmd="Sistem durumu nedir?">Sistem Durumu</button>
+            <button class="chip-btn" data-cmd="Hava durumu nasıl?">Hava Durumu</button>
+            <button class="chip-btn" data-cmd="Son dakika haberleri">Haberler</button>
+            <button class="chip-btn" data-cmd="Ekran görüntüsü al">Ekran Görüntüsü</button>
+            <button class="chip-btn" data-cmd="5 dakikalık zamanlayıcı kur">5 dk Sayaç</button>
+            <button class="chip-btn" data-cmd="Parti modu">Parti Modu</button>
+          </div>
+
+          <!-- Command Input Bar -->
+          <form id="commandForm" class="command-bar" autocomplete="off">
+            <button type="button" id="btnMic" class="mic-btn" title="Mikrofonla Konuş (Ctrl+J)">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor">
+                <path d="M12 14a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v5a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/>
+              </svg>
+            </button>
+            <input
+              type="text"
+              id="commandInput"
+              class="command-input"
+              placeholder='Komut yazın veya "Jarvis" deyin... (ör: "YouTube&apos;da Iron Man müziği çal")'
+            />
+            <button type="submit" class="stark-btn primary send-btn">GÖNDER</button>
+          </form>
+        </section>
+      </section>
+
+      <!-- RIGHT WING: Assistant Tools & Event Feed -->
+      <aside class="hud-col right-col">
+        <!-- Timers Panel -->
+        <section class="hud-panel compact-panel">
+          <div class="panel-header">
+            <span class="panel-title">ZAMANLAYICILAR</span>
+            <div class="panel-actions">
+              <button class="mini-btn" data-quick-timer="60">+1dk</button>
+              <button class="mini-btn" data-quick-timer="300">+5dk</button>
+              <button class="mini-btn" data-quick-timer="900">+15dk</button>
+            </div>
+          </div>
+          <div id="timersList" class="item-list"></div>
+        </section>
+
+        <!-- Tasks Panel -->
+        <section class="hud-panel flex-panel">
+          <div class="panel-header">
+            <span class="panel-title">GÖREV LİSTESİ</span>
+            <span class="panel-tag" id="taskCount">0 AKTİF</span>
+          </div>
+          <form id="taskForm" class="inline-form">
+            <input type="text" id="taskInput" placeholder="Yeni görev ekle..." />
+            <button type="submit" class="mini-btn accent">+</button>
+          </form>
+          <div id="tasksList" class="item-list scrollable"></div>
+        </section>
+
+        <!-- Notes Panel -->
+        <section class="hud-panel flex-panel">
+          <div class="panel-header">
+            <span class="panel-title">HOLOGRAM NOTLAR</span>
+            <span class="panel-tag" id="noteCount">0 KAYIT</span>
+          </div>
+          <form id="noteForm" class="inline-form">
+            <input type="text" id="noteInput" placeholder="Hızlı not kaydet..." />
+            <button type="submit" class="mini-btn accent">+</button>
+          </form>
+          <div id="notesList" class="item-list scrollable"></div>
+        </section>
+
+        <!-- System Event Log -->
+        <section class="hud-panel log-panel">
+          <div class="panel-header">
+            <span class="panel-title">ÇEKİRDEK GÜNLÜĞÜ</span>
+            <span class="panel-tag">LIVE</span>
+          </div>
+          <div id="logsFeed" class="logs-feed"></div>
+        </section>
+      </aside>
+    </main>
+  </div>
+
+  <!-- Settings Modal -->
+  <div id="settingsModal" class="modal-backdrop hidden">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2>J.A.R.V.I.S. // SİSTEM YAPILANDIRMASI</h2>
+        <button id="closeSettingsBtn" class="mini-btn">✕ KAPAT</button>
+      </div>
+      <form id="settingsForm" class="modal-body">
+        <div class="settings-grid">
+          <div class="field">
+            <label>Yapay Zeka Motoru</label>
+            <select id="cfgProvider">
+              <option value="auto">Otomatik (Gemini / Groq / OpenAI / Ollama / J.A.R.V.I.S. Core)</option>
+              <option value="gemini">Google Gemini API (Ücretsiz Katman)</option>
+              <option value="groq">Groq API — Llama 3.3 70B (Ücretsiz & Çok Hızlı)</option>
+              <option value="openai">OpenAI API</option>
+              <option value="ollama">Yerel Ollama (Tamamen Çevrimdışı)</option>
+              <option value="offline">Dahili J.A.R.V.I.S. Çekirdeği</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Hitap / İsim</label>
+            <input type="text" id="cfgUserName" placeholder="Efendim veya Yusuf" />
+          </div>
+          <div class="field">
+            <label>Gemini API Anahtarı <span id="geminiKeyState" class="key-badge"></span></label>
+            <input type="password" id="cfgGeminiKey" placeholder="AIza... (aistudio.google.com)" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label>Gemini Modeli</label>
+            <input type="text" id="cfgGeminiModel" placeholder="gemini-3.5-flash-lite" />
+          </div>
+          <div class="field">
+            <label>Groq API Anahtarı (Ücretsiz) <span id="groqKeyState" class="key-badge"></span></label>
+            <input type="password" id="cfgGroqKey" placeholder="gsk_... (console.groq.com)" autocomplete="off" />
+          </div>
+          <div class="field">
+            <label>Groq Modeli</label>
+            <input type="text" id="cfgGroqModel" placeholder="llama-3.3-70b-versatile" />
+          </div>
+          <div class="field">
+            <label>OpenAI API Anahtarı <span id="openaiKeyState" class="key-badge"></span></label>
+            <input type="password" id="cfgOpenaiKey" placeholder="sk-..." autocomplete="off" />
+          </div>
+          <div class="field">
+            <label>OpenAI / Ollama Modeli</label>
+            <input type="text" id="cfgOpenaiModel" placeholder="gpt-4o-mini" />
+          </div>
+          <div class="field">
+            <label>Varsayılan Şehir (Hava Durumu)</label>
+            <input type="text" id="cfgCity" placeholder="Istanbul" />
+          </div>
+          <div class="field">
+            <label>J.A.R.V.I.S. Ses Profili</label>
+            <div style="display:flex; gap:6px;">
+              <select id="cfgVoicePreset" style="flex:1">
+                <option value="jarvis_cinema_tr">J.A.R.V.I.S. Yerli Stüdyo — Ahmet (Sabit Tek Ses, Önerilen)</option>
+                <option value="jarvis_helmet_tr">Mark XLII Zırh İçi — Ahmet (Hafif Kask Akustiği)</option>
+                <option value="jarvis_brian_tr">Brian Çok Dilli (İngilizce Ağırlıklı)</option>
+                <option value="jarvis_andrew_tr">Andrew Çok Dilli</option>
+                <option value="jarvis_tr_female">F.R.I.D.A.Y. Türkçe — Emel Nöral</option>
+              </select>
+              <button type="button" id="btnTestVoice" class="stark-btn small" title="Seçili sesi ve mikseri anında dinle">▶ TEST</button>
+            </div>
+          </div>
+          <div class="field">
+            <label>Ses Motoru</label>
+            <select id="cfgTtsEngine">
+              <option value="gemini">Google Gemini Studio TTS (Ücretsiz API — En Sinematik)</option>
+              <option value="neural">Anahtarsız Nöral Motor (Yerli Ahmet)</option>
+              <option value="elevenlabs">ElevenLabs (API ile)</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Gemini Stüdyo Sesi (Ücretsiz Gemini Anahtarı ile)</label>
+            <select id="cfgGeminiTtsVoice">
+              <option value="Orus">Orus — Keskin & Otoriter Beyefendi (Önerilen)</option>
+              <option value="Sadaltager">Sadaltager — Bilge, Sakin & Kültürlü Bariton</option>
+              <option value="Schedar">Schedar — Dengeli, Akıcı & Sinematik</option>
+              <option value="Iapetus">Iapetus — Net, Zeki & Modern Teknoloji Sesi</option>
+              <option value="Rasalgethi">Rasalgethi — Olgun & Bilgilendirici Stüdyo</option>
+              <option value="Umbriel">Umbriel — Rahat, Soğukkanlı & Derin</option>
+              <option value="Charon">Charon — Derin & Sakin Sinema Baritonu</option>
+              <option value="Enceladus">Enceladus — Yumuşak & Sofistike Stüdyo</option>
+              <option value="Alnilam">Alnilam — Tok & Kararlı Komuta Sesi</option>
+              <option value="Fenrir">Fenrir — Çok Derin & Güçlü</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Gemini Dublaj Yönetmenlik Stili</label>
+            <select id="cfgGeminiTtsStyle">
+              <option value="stark_dub">Iron Man 3 Sinema Dublajı (Sakin & Zeki Kâhya)</option>
+              <option value="helmet_tactical">Mark XLII Kask İçi Taktik Brifing</option>
+              <option value="natural_butler">Sade & Doğal Asistan</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>Ses Pesliği (Bariton Ton): <span id="pitchHzVal">-2</span> Hz</label>
+            <input type="range" id="cfgPitchHz" min="-10" max="6" step="1" value="-2" />
+          </div>
+          <div class="field">
+            <label>Konuşma Temposu: <span id="ratePctVal">0</span>%</label>
+            <input type="range" id="cfgRatePct" min="-15" max="20" step="1" value="0" />
+          </div>
+          <div class="field">
+            <label>Hologram Tınısı: <span id="holoVal">12</span>%</label>
+            <input type="range" id="cfgHoloAmount" min="0" max="100" step="2" value="12" />
+          </div>
+          <div class="field">
+            <label>Stüdyo Akustiği: <span id="reverbVal">8</span>%</label>
+            <input type="range" id="cfgReverbAmount" min="0" max="100" step="2" value="8" />
+          </div>
+          <div class="field">
+            <label>ElevenLabs API Anahtarı (İsteğe Bağlı) <span id="elKeyState" class="key-badge"></span></label>
+            <input type="password" id="cfgElevenKey" placeholder="sk_..." autocomplete="off" />
+          </div>
+          <div class="field">
+            <label>ElevenLabs Voice ID (Voice Design)</label>
+            <input type="text" id="cfgElevenVoiceId" placeholder="Örn: pNInz6obpgDQGcFmaJgB" />
+          </div>
+        </div>
+
+        <div class="toggles-row">
+          <label class="toggle-check">
+            <input type="checkbox" id="cfgWakeEnabled" />
+            <span>"Jarvis" uyandırma dinlemesi aktif</span>
+          </label>
+          <label class="toggle-check">
+            <input type="checkbox" id="cfgTtsEnabled" />
+            <span>Sesli yanıt (TTS) aktif</span>
+          </label>
+          <label class="toggle-check">
+            <input type="checkbox" id="cfgHologramFx" />
+            <span>Stark Hologram ses filtresi (Iron Man 3 tınısı)</span>
+          </label>
+          <label class="toggle-check">
+            <input type="checkbox" id="cfgSfxEnabled" />
+            <span>Stark HUD ses efektleri aktif</span>
+          </label>
+          <label class="toggle-check">
+            <input type="checkbox" id="cfgAllowTerminal" />
+            <span>Terminal komut yürütmeye izin ver</span>
+          </label>
+        </div>
+
+        <div class="modal-footer">
+          <span class="settings-hint">API anahtarları yalnızca yerel bilgisayarınızdaki <code>data/config.json</code> dosyasında saklanır.</span>
+          <button type="submit" class="stark-btn primary">AYARLARI KAYDET</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Screenshot Lightbox -->
+  <div id="lightbox" class="modal-backdrop hidden">
+    <div class="lightbox-inner">
+      <img id="lightboxImg" src="" alt="Ekran Görüntüsü" />
+      <button id="closeLightbox" class="stark-btn small">✕ KAPAT</button>
+    </div>
+  </div>
+
+  <!-- Toast Alert Banner (for Timers) -->
+  <div id="alertToast" class="alert-toast hidden"></div>
+
+  <!-- Full-Screen Stark Holographic AR Hand-Tracking Lab -->
+  <div id="hologramOverlay" class="holo-overlay hidden">
+    <video id="holoVideo" playsinline autoplay muted class="holo-hidden-video"></video>
+    <canvas id="holoWebGL" class="holo-webgl hidden"></canvas>
+    <canvas id="holoCanvas" class="holo-canvas"></canvas>
+
+    <div class="holo-topbar">
+      <div class="holo-title-group">
+        <span class="pulse-dot"></span>
+        <span class="holo-title">STARK HOLOGRAM ATÖLYESİ // AR-LAB</span>
+        <span id="holoStats" class="holo-stats">EL: 0 | KÜRE: 3</span>
+      </div>
+      <div id="holoStatus" class="holo-status">HAZIRLANIYOR...</div>
+      <button id="btnCloseHolo" class="stark-btn small">✕ ATÖLYEDEN ÇIK</button>
+    </div>
+
+    <div class="holo-controls">
+      <div class="holo-mode-switch" role="group" aria-label="Atölye Modu">
+        <button id="btnHoloModeOrbs" class="stark-btn small holo-mode-btn active">
+          <svg class="hud-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="9" ry="3.5"/><ellipse cx="12" cy="12" rx="3.5" ry="9"/></svg>
+          KÜRELER
+        </button>
+        <button id="btnHoloModePc" class="stark-btn small holo-mode-btn">
+          <svg class="hud-ico" viewBox="0 0 24 24"><path d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2"/><path d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2"/><path d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8"/><path d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15"/></svg>
+          PC KONTROL
+        </button>
+        <button id="btnHoloModeNews" class="stark-btn small holo-mode-btn">
+          <svg class="hud-ico" viewBox="0 0 24 24"><path d="M4 22h16a2 2 0 0 0 2-2V4a2 2 0 0 0-2-2H8a2 2 0 0 0-2 2v16a2 2 0 0 1-2 2Zm0 0a2 2 0 0 1-2-2v-9c0-1.1.9-2 2-2h2"/><path d="M18 14h-8"/><path d="M15 18h-5"/><path d="M10 6h8v4h-8V6Z"/></svg>
+          HABERLER
+        </button>
+        <button id="btnHoloModeFin" class="stark-btn small holo-mode-btn">
+          <svg class="hud-ico" viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+          FİNANS
+        </button>
+        <button id="btnHoloModeDraw" class="stark-btn small holo-mode-btn">
+          <svg class="hud-ico" viewBox="0 0 24 24"><path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><path d="M2 2l7.586 7.586"/></svg>
+          ÇİZİM
+        </button>
+        <button id="btnHoloModeMedia" class="stark-btn small holo-mode-btn">
+          <svg class="hud-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3"/><path d="M12 3v3"/><path d="M12 18v3"/></svg>
+          MÜZİK
+        </button>
+        <button id="btnHoloModeWx" class="stark-btn small holo-mode-btn">
+          <svg class="hud-ico" viewBox="0 0 24 24"><path d="M12 2v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="M20 12h2"/><path d="m19.07 4.93-1.41 1.41"/><path d="M15.947 12.65a4 4 0 0 0-5.925-4.128"/><path d="M13 22H7a5 5 0 1 1 4.9-6H13a3 3 0 0 1 0 6Z"/></svg>
+          HAVA
+        </button>
+        <button id="btnHoloMode3d" class="stark-btn small holo-mode-btn">
+          <svg class="hud-ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+          3D MODEL
+        </button>
+      </div>
+
+      <span id="holoOrbBtns" class="holo-orb-btns">
+        <button id="btnHoloSpawn" class="stark-btn small primary">+ YENİ KÜRE</button>
+        <button id="btnHoloMerge" class="stark-btn small">BİRLEŞTİR</button>
+        <button id="btnHoloSplit" class="stark-btn small">PARÇALA</button>
+        <button id="btnHoloReset" class="stark-btn small">SIFIRLA</button>
+      </span>
+      <span id="holoNewsBtns" class="holo-news-btns hidden">
+        <button class="stark-btn small holo-topic-btn active" data-news-topic="">GÜNDEM</button>
+        <button class="stark-btn small holo-topic-btn" data-news-topic="teknoloji">TEKNOLOJİ</button>
+        <button class="stark-btn small holo-topic-btn" data-news-topic="ekonomi">EKONOMİ</button>
+        <button class="stark-btn small holo-topic-btn" data-news-topic="spor">SPOR</button>
+        <button id="btnHoloNewsRefresh" class="stark-btn small primary">YENİLE</button>
+      </span>
+      <span id="holoFinBtns" class="holo-fin-btns hidden">
+        <button id="btnHoloFinRefresh" class="stark-btn small primary">CANLI YENİLE</button>
+      </span>
+      <span id="holoDrawBtns" class="holo-draw-btns hidden">
+        <button class="draw-swatch active" data-draw-color="#00e5ff" data-draw-rgb="0, 229, 255" style="background:#00e5ff" title="Arc Siyan"></button>
+        <button class="draw-swatch" data-draw-color="#ffb900" data-draw-rgb="255, 185, 0" style="background:#ffb900" title="Mark 42 Altın"></button>
+        <button class="draw-swatch" data-draw-color="#00ffa6" data-draw-rgb="0, 255, 166" style="background:#00ffa6" title="Zümrüt"></button>
+        <button class="draw-swatch" data-draw-color="#ff3b5c" data-draw-rgb="255, 59, 92" style="background:#ff3b5c" title="Krimson"></button>
+        <button class="draw-swatch" data-draw-color="#ffffff" data-draw-rgb="255, 255, 255" style="background:#ffffff" title="Beyaz"></button>
+        <button id="btnHoloDrawBrush" class="stark-btn small">KALINLIK: ORTA</button>
+        <button id="btnHoloDrawUndo" class="stark-btn small">GERİ AL</button>
+        <button id="btnHoloDrawClear" class="stark-btn small">TEMİZLE</button>
+        <button id="btnHoloDrawSave" class="stark-btn small primary">PNG KAYDET</button>
+      </span>
+      <span id="holoWxBtns" class="holo-wx-btns hidden">
+        <button class="stark-btn small holo-city-btn active" data-wx-city="Kayseri">KAYSERİ</button>
+        <button class="stark-btn small holo-city-btn" data-wx-city="Istanbul">İSTANBUL</button>
+        <button class="stark-btn small holo-city-btn" data-wx-city="Ankara">ANKARA</button>
+        <button class="stark-btn small holo-city-btn" data-wx-city="Izmir">İZMİR</button>
+        <button class="stark-btn small holo-city-btn" data-wx-city="Antalya">ANTALYA</button>
+        <button id="btnHoloWxRefresh" class="stark-btn small primary">YENİLE</button>
+      </span>
+      <span id="holo3dBtns" class="holo-3d-btns hidden">
+        <button id="btnHolo3dGlobe" class="stark-btn small holo-3d-sub active">STARK DÜNYA</button>
+        <button id="btnHolo3dArmor" class="stark-btn small holo-3d-sub">MARK XLII ZIRH</button>
+        <button id="btnHolo3dCall" class="stark-btn small primary">ÇAĞIR (MK-42)</button>
+        <button id="btnHolo3dPaint" class="stark-btn small">BOYA: MK-42 ALTIN</button>
+        <button id="btnHolo3dGlb" class="stark-btn small">.GLB YÜKLE</button>
+        <button id="btnHolo3dRevert" class="stark-btn small">GEÇ: DAHİLİ MK-42</button>
+        <button id="btnHolo3dSpin" class="stark-btn small">OTO DÖNÜŞ: AÇIK</button>
+        <input id="holoGlbInput" type="file" accept=".glb" class="hidden" />
+      </span>
+      <button id="btnHoloSkeleton" class="stark-btn small">İSKELET</button>
+      <span id="holoGuide" class="holo-guide">ÇİMDİK: Tut/Sürükle · İKİ EL ÇEK: Büyüt & Ayır · YAKLAŞTIR: Füzyon · YUMRUK→AÇ: Repulsor</span>
+    </div>
+    <div id="holoDropZone" class="holo-drop-zone hidden" aria-hidden="true">
+      <div class="holo-drop-box">
+        <div class="holo-drop-title">MARK XLII // 3D MODEL AKTARIMI</div>
+        <div class="holo-drop-sub">.GLB DOSYASINI BURAYA BIRAKIN — ANINDA STARK 3D MOTORUNA YÜKLENİR</div>
+      </div>
+    </div>
+    <div id="holoAirCursor" class="holo-air-cursor hidden" aria-hidden="true"></div>
+  </div>
+
+  <script src="/reactor.js?v=37"></script>
+  <script src="/voice.js?v=37"></script>
+  <script src="/stark3d.js?v=42"></script>
+  <script src="/hologram.js?v=42"></script>
+  <script src="/app.js?v=41"></script>
+</body>
+</html>

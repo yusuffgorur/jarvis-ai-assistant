@@ -1,0 +1,27 @@
+# Local runtime data, API keys, SQLite memory, TTS cache, browser profile & screenshots
+data/
+*.db
+*.sqlite
+*.sqlite3
+.env
+.env.*
+
+# Optional large cinema 3D .glb asset (fetched via `python setup_assets.py`)
+static/models/*.glb
+static/models/*.meta.json
+
+# Python bytecode & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# IDE & OS files
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+*.log
