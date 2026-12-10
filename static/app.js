@@ -1204,6 +1204,11 @@
     try {
       const data = await api("/api/bootstrap");
       if (data.ok) {
+        if (data.version && $("appVersionBadge")) {
+          const vTag = `v${String(data.version).replace(/^v/i, "")}`;
+          $("appVersionBadge").textContent = vTag;
+          document.title = `J.A.R.V.I.S. // MARK VII (${vTag})`;
+        }
         applyConfig(data.config);
         resolveBootstrap?.();
         renderBrainBadge(data.brain);

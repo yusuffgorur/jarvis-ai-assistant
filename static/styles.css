@@ -604,12 +604,28 @@ body.jarvis-sleeping.jarvis-igniting .reactor-canvas-wrap {
 }
 
 .brand-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
   font-family: "Orbitron", sans-serif;
   font-weight: 900;
   font-size: 17px;
   letter-spacing: 4px;
   color: var(--primary);
   line-height: 1.05;
+}
+
+.version-pill {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 9.5px;
+  font-weight: 700;
+  letter-spacing: 0.7px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  color: #e7c682;
+  background: rgba(231, 198, 130, 0.12);
+  border: 1px solid rgba(231, 198, 130, 0.52);
+  box-shadow: 0 0 10px rgba(231, 198, 130, 0.22);
 }
 
 .brand-sub {

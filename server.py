@@ -52,8 +52,20 @@ from jarvis_core.system_control import (
 from jarvis_core.tools import fetch_image_proxy, get_detailed_weather, get_finance_chart, get_finance_snapshot, get_news, get_news_detail, get_weather
 
 STATIC_DIR = BASE_DIR / "static"
+VERSION_FILE = BASE_DIR / "VERSION"
 HOST = os.environ.get("JARVIS_HOST", "127.0.0.1")
 PORT = int(os.environ.get("JARVIS_PORT", "8765"))
+
+
+def _get_app_version() -> str:
+    try:
+        if VERSION_FILE.exists():
+            val = VERSION_FILE.read_text(encoding="utf-8").strip().lstrip("v")
+            if val:
+                return val
+    except Exception:
+        pass
+    return "0.9.7-beta"
 
 # Ensure modern WebAssembly & ES module MIME types are always registered on Windows
 mimetypes.add_type("application/javascript", ".mjs")
@@ -155,6 +167,7 @@ class JarvisRequestHandler(BaseHTTPRequestHandler):
             self._send_json(
                 {
                     "ok": True,
+                    "version": _get_app_version(),
                     "config": cfg,
                     "voice_presets": VOICE_PRESETS,
                     "brain": get_brain_status(),

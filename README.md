@@ -1,6 +1,6 @@
 <div align="center">
 
-# J.A.R.V.I.S. // MARK VII `v0.9.6-beta` — AI Desktop Assistant & Holographic AR Lab
+# J.A.R.V.I.S. // MARK VII `v0.9.7-beta` — AI Desktop Assistant & Holographic AR Lab
 
 **An Iron Man–inspired standalone Windows desktop AI assistant featuring Double-Clap Ignition, Real-Time 2-Hand MediaPipe AR Control, Hardware-Accelerated Three.js WebGL 3D (NASA Earth & Mark XLII Suit), Live System Telemetry, and a Hybrid Voice/LLM Brain.**
 

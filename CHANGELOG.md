@@ -5,6 +5,13 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [v0.9.7-beta] — 2026-12-10 (Live HUD Version Badge)
+
+### Added
+- **Live HUD Version Pill (`index.html`, `styles.css`, `app.js`, `server.py`)**: Displays the active release tag (`v0.9.7-beta`) directly next to the `J.A.R.V.I.S.` brand title in the HUD topbar and window title, dynamically loaded from `VERSION` via `/api/bootstrap`.
+
+---
+
 ## [v0.9.6-beta] — 2026-12-10 (Spotify Artist+Track & Voice Listening Upgrade)
 
 ### Fixed & Improved
