@@ -8,7 +8,7 @@
 [![Three.js](https://img.shields.io/badge/Three.js-WebGL%20PBR-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
 [![MediaPipe](https://img.shields.io/badge/MediaPipe-21--Joint%20Hand%20AR-0097A7?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/mediapipe)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#)
-[![License](https://img.shields.io/badge/License-MIT-00E5FF?style=for-the-badge)](LICENSE)
+[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-FF3B5C?style=for-the-badge)](LICENSE)
 
 [**English Documentation**](#english) • [**Türkçe Dokümantasyon**](#türkçe) • [**Architecture**](#architecture) • [**Quick Start**](#quick-start)
 
@@ -171,5 +171,5 @@ start_jarvis.bat
 ---
 
 <div align="center">
-Made with ⚡ by <a href="https://github.com/yusuffgorur">yusuffgorur</a> • Licensed under <a href="LICENSE">MIT</a>
+Made with ⚡ by <a href="https://github.com/yusuffgorur">yusuffgorur</a> • <a href="LICENSE">All Rights Reserved</a> (Portfolio Showcase)
 </div>
