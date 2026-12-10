@@ -5,6 +5,16 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [v0.9.5-beta] — 2026-12-10 (Cross-PC Hand Tracking Fix)
+
+### Fixed
+- **Cross-PC MediaPipe GPU → CPU Auto Hot-Swap**: Automatically falls back from WebGL `GPU` delegate to `CPU` delegate at runtime if another PC's graphics driver throws errors during `detectForVideo()` inference.
+- **Strictly Monotonic Integer Timestamps**: Prevents `Packet timestamp mismatch` errors in MediaPipe across different browser refresh rates.
+- **Universal USB/Laptop Webcam Fallback**: Automatically falls back from constrained `640x360` camera request to `{ video: true }` on webcams that throw `OverconstrainedError`.
+- **Improved Low-Light Hand Detection**: Tuned hand confidence thresholds (`0.45 → 0.35`) for dim or lower-resolution laptop cameras.
+
+---
+
 ## [v0.9.4-beta] — 2026-12-10 (Public Beta)
 
 ### Added

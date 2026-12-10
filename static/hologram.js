@@ -64,6 +64,10 @@ class StarkHologramLab {
     this.handLandmarker = null;
     this.lastVideoTime = -1;
     this.lastDetectMs = 0;
+    this._lastDetectTs = 0;
+    this._detectFailCount = 0;
+    this._delegateMode = "GPU";
+    this._switchingDelegate = false;
     this.detectIntervalMs = 45; // ~22 Hz ML inference + 60 FPS smooth visual render
     this.rafId = null;
 
@@ -1520,21 +1524,30 @@ class StarkHologramLab {
     this._startLoop();
 
     try {
-      // 640x360 cuts pixel processing by 4x with identical MediaPipe hand accuracy!
-      this.stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          width: { ideal: 640 },
-          height: { ideal: 360 },
-          frameRate: { ideal: 30, max: 30 },
-          facingMode: "user",
-        },
-        audio: false,
-      });
+      // 640x360 cuts pixel processing by 4x with identical MediaPipe hand accuracy;
+      // falls back to generic `{ video: true }` for desktop USB webcams that reject constraints.
+      try {
+        this.stream = await navigator.mediaDevices.getUserMedia({
+          video: {
+            width: { ideal: 640 },
+            height: { ideal: 360 },
+            frameRate: { ideal: 30 },
+            facingMode: "user",
+          },
+          audio: false,
+        });
+      } catch (camErr) {
+        if (camErr && (camErr.name === "OverconstrainedError" || camErr.name === "NotFoundError")) {
+          this.stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+        } else {
+          throw camErr;
+        }
+      }
       this.video.srcObject = this.stream;
       await this.video.play();
 
       this.statusEl.textContent = "STARK EL TAKİP YAPAY ZEKASI YÜKLENİYOR...";
-      await this._initHandLandmarker();
+      await this._initHandLandmarker(false);
       this.setMode(this.labMode);
     } catch (err) {
       console.error("HologramLab error:", err);
@@ -1565,8 +1578,14 @@ class StarkHologramLab {
     this.onClose?.();
   }
 
-  async _initHandLandmarker() {
-    if (this.handLandmarker) return;
+  async _initHandLandmarker(forceCpu = false) {
+    if (this.handLandmarker && !forceCpu) return;
+    if (forceCpu && this.handLandmarker) {
+      try {
+        this.handLandmarker.close?.();
+      } catch {}
+      this.handLandmarker = null;
+    }
     const visionMod = await import("/vendor/mediapipe/vision_bundle.mjs");
     const { FilesetResolver, HandLandmarker } = visionMod;
     const vision = await FilesetResolver.forVisionTasks("/vendor/mediapipe");
@@ -1575,26 +1594,29 @@ class StarkHologramLab {
       modelAssetPath: "/vendor/mediapipe/hand_landmarker.task",
     };
 
-    try {
-      this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: { ...baseOpts, delegate: "GPU" },
+    const createWith = async (delegate) =>
+      HandLandmarker.createFromOptions(vision, {
+        baseOptions: { ...baseOpts, delegate },
         runningMode: "VIDEO",
         numHands: 2,
-        minHandDetectionConfidence: 0.45,
-        minHandPresenceConfidence: 0.45,
-        minTrackingConfidence: 0.45,
+        minHandDetectionConfidence: 0.35,
+        minHandPresenceConfidence: 0.35,
+        minTrackingConfidence: 0.35,
       });
-    } catch {
-      // Automatic CPU fallback if GPU WebGL delegate is unavailable
-      this.handLandmarker = await HandLandmarker.createFromOptions(vision, {
-        baseOptions: { ...baseOpts, delegate: "CPU" },
-        runningMode: "VIDEO",
-        numHands: 2,
-        minHandDetectionConfidence: 0.45,
-        minHandPresenceConfidence: 0.45,
-        minTrackingConfidence: 0.45,
-      });
+
+    if (!forceCpu) {
+      try {
+        this.handLandmarker = await createWith("GPU");
+        this._delegateMode = "GPU";
+        this._detectFailCount = 0;
+        return;
+      } catch {
+        // Automatic CPU fallback if GPU WebGL delegate fails at init
+      }
     }
+    this.handLandmarker = await createWith("CPU");
+    this._delegateMode = "CPU";
+    this._detectFailCount = 0;
   }
 
   _onHandResults(lmsList) {
@@ -2766,6 +2788,7 @@ class StarkHologramLab {
       // Throttled ~22 Hz HandLandmarker inference keeps main thread free for silky 60 FPS rendering
       if (
         this.handLandmarker &&
+        !this._switchingDelegate &&
         this.video.readyState >= 2 &&
         this.video.videoWidth > 0 &&
         this.video.currentTime !== this.lastVideoTime &&
@@ -2773,11 +2796,31 @@ class StarkHologramLab {
       ) {
         this.lastVideoTime = this.video.currentTime;
         this.lastDetectMs = now;
+        const ts = Math.max(this._lastDetectTs + 1, Math.floor(now));
+        this._lastDetectTs = ts;
         try {
-          const result = this.handLandmarker.detectForVideo(this.video, now);
+          const result = this.handLandmarker.detectForVideo(this.video, ts);
+          this._detectFailCount = 0;
           this._onHandResults(result?.landmarks || []);
         } catch (err) {
           console.warn("HandLandmarker frame error:", err);
+          this._detectFailCount++;
+          // Auto hot-swap GPU -> CPU if another PC's GPU driver fails during video inference!
+          if (this._delegateMode === "GPU" && this._detectFailCount >= 3 && !this._switchingDelegate) {
+            this._switchingDelegate = true;
+            this.statusEl.textContent = "GPU EL TAKİBİ UYUMSUZ — CPU MODUNA GEÇİLİYOR...";
+            this._initHandLandmarker(true)
+              .then(() => {
+                this._showPcToast("EL TAKİBİ CPU MODUNDA AKTİF", "0, 255, 166", 1600);
+                this.setMode(this.labMode);
+              })
+              .catch((e) => {
+                this.statusEl.textContent = `EL TAKİBİ HATASI: ${e.message || e}`;
+              })
+              .finally(() => {
+                this._switchingDelegate = false;
+              });
+          }
         }
       }
 
