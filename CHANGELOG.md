@@ -1,0 +1,29 @@
+# Changelog
+
+All notable changes to **J.A.R.V.I.S. // MARK VII** are documented in this file.
+This project follows [Semantic Versioning](https://semver.org/).
+
+---
+
+## [v0.9.4-beta] — 2026-12-10 (Public Beta)
+
+### Added
+- **Standalone Windows Desktop HUD & Acoustic Boot**:
+  - Dormant Arc Reactor standby with **Double-Clap Ignition**, 64-band live audio spectrum visualizer, and 3 HUD themes (`Cyan`, `Amber Analysis`, `Combat Red`).
+  - Real-time SSE hardware telemetry (CPU ring, per-core bars, RAM, Disk, Battery, Network throughput, Top Processes).
+- **Hybrid Voice & AI Core**:
+  - Instant (<5 ms) local Windows control, Steam library auto-scanner, pinpoint Spotify track resolver, YouTube playback, persistent SQLite Notes/Tasks/Alarm Timers, and screenshots.
+  - Continuous `"Jarvis"` wake word, `Ctrl + J` push-to-talk, Edge Neural / Gemini / ElevenLabs TTS, and optional Gemini / Groq / OpenAI / Ollama LLM backends.
+- **8-Tab Holographic AR Lab (100% Local MediaPipe 2-Hand Tracking)**:
+  - Universal Air-Pinch HUD cursor to switch tabs and press any button hands-free.
+  - `KÜRELER` (Zero-G geodesic plasma orbs with Fusion, Split & Repulsor blast).
+  - `PC KONTROL` (Air-gesture cursor, pinch-click, scroll, window switch, volume, media).
+  - `HABERLER` (Live Turkish photo news wall with full-article reader & TTS read-aloud).
+  - `FİNANS` (Live Yahoo Finance quotes + interactive `1G / 1H / 1A / 6A / 1Y` charts & crosshair).
+  - `ÇİZİM` (Air Blueprint neon sketching with 5 colors, 3 brush sizes, Undo & PNG export).
+  - `MÜZİK` (Live Now-Playing + 36-LED 3D Rotary Volume Wheel + transport buttons).
+  - `HAVA` (Detailed Open-Meteo 24h curve, rain bars, 7-day forecast, UV/wind/pressure).
+- **Hardware-Accelerated Three.js WebGL 3D Engine (`3D MODEL`)**:
+  - Photorealistic NASA 2K Blue Marble Earth (normal relief, specular oceans, independent cloud layer, GLSL Fresnel atmosphere glow, orbital starfield, 3D Stark satellite, city beacons & Bezier arcs).
+  - Iron Man 3 **Mark XLII** Clearcoat PBR suit with **Prehensile fly-in suit-up animation**, 3D Exploded View, local `GLTFLoader` + `DRACOLoader` (WASM), Drag & Drop `.glb` persistence, and live `MK-42 Gold ↔ MK-85 Crimson` paint toggle.
+  - One-command optional 65 MB Cinema 3D `.glb` downloader (`setup_assets.py`).

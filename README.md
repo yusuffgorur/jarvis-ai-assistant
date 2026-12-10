@@ -4,13 +4,14 @@
 
 **An Iron Man–inspired standalone Windows desktop AI assistant featuring Double-Clap Ignition, Real-Time 2-Hand MediaPipe AR Control, Hardware-Accelerated Three.js WebGL 3D (NASA Earth & Mark XLII Suit), Live System Telemetry, and a Hybrid Voice/LLM Brain.**
 
+[![Version](https://img.shields.io/github/v/release/yusuffgorur/jarvis-ai-assistant?include_prereleases&style=for-the-badge&color=00E5FF&label=Version)](https://github.com/yusuffgorur/jarvis-ai-assistant/releases)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?style=for-the-badge&logo=python&logoColor=white)](https://www.python.org/)
 [![Three.js](https://img.shields.io/badge/Three.js-WebGL%20PBR-000000?style=for-the-badge&logo=threedotjs&logoColor=white)](https://threejs.org/)
 [![MediaPipe](https://img.shields.io/badge/MediaPipe-21--Joint%20Hand%20AR-0097A7?style=for-the-badge&logo=google&logoColor=white)](https://developers.google.com/mediapipe)
 [![Platform](https://img.shields.io/badge/Platform-Windows%2010%2F11-0078D6?style=for-the-badge&logo=windows&logoColor=white)](#)
 [![License](https://img.shields.io/badge/License-All%20Rights%20Reserved-FF3B5C?style=for-the-badge)](LICENSE)
 
-[**English Documentation**](#english) • [**Türkçe Dokümantasyon**](#türkçe) • [**Architecture**](#architecture) • [**Quick Start**](#quick-start)
+[**English Documentation**](#english) • [**Türkçe Dokümantasyon**](#türkçe) • [**Architecture**](#architecture) • [**Quick Start**](#quick-start) • [**Changelog**](CHANGELOG.md)
 
 </div>
 
