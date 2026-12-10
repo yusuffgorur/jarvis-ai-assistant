@@ -501,6 +501,60 @@
   function buildCardHtml(card) {
     if (!card || !card.type) return "";
     const d = card.data || {};
+    if (card.type === "briefing") {
+      const wx = d.weather;
+      const wxHtml = wx
+        ? `<div class="brief-row"><span class="brief-tag">HAVA · ${escapeHtml((wx.city || d.city || "").toUpperCase())}</span><strong>${Math.round(wx.temp)}°C · ${escapeHtml(wx.condition || "")}</strong></div>`
+        : "";
+      const finHtml = Array.isArray(d.finance) && d.finance.length
+        ? `<div class="brief-fin-grid">${d.finance
+            .map((f) => {
+              const ch = Number(f.change_pct || 0);
+              const cls = ch >= 0 ? "pos" : "neg";
+              const sign = ch >= 0 ? "+" : "";
+              const lbl = f.code === "USDTRY" ? "DOLAR" : f.code === "EURTRY" ? "EURO" : "GRAM ALTIN";
+              const pStr = typeof f.price === "number" ? f.price.toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : f.price;
+              return `<div class="brief-fin-pill"><span>${lbl}</span><strong>${pStr}₺</strong><em class="${cls}">${sign}${ch.toFixed(2)}%</em></div>`;
+            })
+            .join("")}</div>`
+        : "";
+      const tasksHtml = Array.isArray(d.tasks) && d.tasks.length
+        ? `<div class="brief-sec"><span class="brief-tag">GÖREVLER (${d.tasks_count})</span><ul class="brief-list">${d.tasks.map((t) => `<li>${escapeHtml(t)}</li>`).join("")}</ul></div>`
+        : `<div class="brief-row"><span class="brief-tag">GÖREVLER</span><strong>Bekleyen görev yok</strong></div>`;
+      const newsHtml = Array.isArray(d.news) && d.news.length
+        ? `<div class="brief-sec"><span class="brief-tag">ÖNE ÇIKAN HABERLER</span><ul class="news-list">${d.news
+            .map((n) => `<li><a href="${escapeHtml(n.link)}" target="_blank" rel="noopener">${escapeHtml(n.title)}</a></li>`)
+            .join("")}</ul></div>`
+        : "";
+      return `
+        <div class="hud-card briefing-card">
+          <div class="hud-card-title">${escapeHtml(d.greeting || "GÜNLÜK STARK BRİFİNGİ")} · ${escapeHtml(d.time || "")}</div>
+          <div class="brief-date">${escapeHtml(d.date || "")}</div>
+          ${wxHtml}
+          ${finHtml}
+          ${tasksHtml}
+          ${newsHtml}
+        </div>`;
+    }
+    if (card.type === "protocol") {
+      const stepsHtml = (d.steps || [])
+        .map(
+          (s) =>
+            `<li class="proto-step ${s.state === "warn" ? "warn" : "ok"}"><span class="proto-dot">●</span><strong>${escapeHtml(s.label)}:</strong> ${escapeHtml(s.detail)}</li>`
+        )
+        .join("");
+      const gamesHtml = Array.isArray(d.games) && d.games.length
+        ? `<div class="proto-games">${d.games
+            .map((g) => `<button class="chip-btn proto-game-btn" data-proto-cmd="${escapeHtml(g)} oyununu aç">${escapeHtml(g)}</button>`)
+            .join("")}</div>`
+        : "";
+      return `
+        <div class="hud-card protocol-card theme-${escapeHtml(d.theme || "cyan")}">
+          <div class="hud-card-title">${escapeHtml(d.code || "STARK PROTOKOLÜ")}</div>
+          <ul class="proto-steps">${stepsHtml}</ul>
+          ${gamesHtml}
+        </div>`;
+    }
     if (card.type === "weather") {
       return `
         <div class="hud-card">
@@ -605,8 +659,14 @@
     feed.scrollTop = feed.scrollHeight;
   }
 
-  // Screenshot Lightbox delegation
+  // Screenshot Lightbox + Protocol Quick-Launch delegation
   $("chatFeed").addEventListener("click", (e) => {
+    const pBtn = e.target.closest("[data-proto-cmd]");
+    if (pBtn) {
+      sfx.click();
+      sendCommand(pBtn.dataset.protoCmd);
+      return;
+    }
     const img = e.target.closest("[data-lightbox]");
     if (img) {
       $("lightboxImg").src = img.dataset.lightbox;

@@ -1914,6 +1914,138 @@ body.jarvis-sleeping.jarvis-igniting .reactor-canvas-wrap {
   letter-spacing: 1px;
 }
 
+/* ---- Stark Protocol & Daily Briefing Rich Cards ---- */
+.briefing-card,
+.protocol-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.brief-date {
+  font-family: "JetBrains Mono", monospace;
+  font-size: 10.5px;
+  color: var(--text-dim);
+  letter-spacing: 0.8px;
+}
+
+.brief-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 6px 9px;
+  background: rgba(var(--primary-rgb), 0.08);
+  border-left: 2px solid var(--primary);
+  font-size: 12px;
+}
+
+.brief-tag {
+  font-family: "Orbitron", monospace;
+  font-size: 9.5px;
+  letter-spacing: 1.2px;
+  color: var(--primary);
+}
+
+.brief-fin-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+
+.brief-fin-pill {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 8px;
+  background: rgba(2, 14, 28, 0.72);
+  border: 1px solid rgba(var(--primary-rgb), 0.28);
+  font-family: "JetBrains Mono", monospace;
+}
+
+.brief-fin-pill span {
+  font-size: 9px;
+  color: var(--text-dim);
+}
+
+.brief-fin-pill strong {
+  font-size: 12.5px;
+  color: #ffffff;
+}
+
+.brief-fin-pill em {
+  font-style: normal;
+  font-size: 10px;
+}
+
+.brief-fin-pill em.pos { color: #00ffa6; }
+.brief-fin-pill em.neg { color: #ff4d6d; }
+
+.brief-sec {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.brief-list,
+.proto-steps {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+}
+
+.brief-list li {
+  padding: 4px 8px;
+  background: rgba(255, 255, 255, 0.04);
+  border-left: 2px solid #e7c682;
+}
+
+.proto-step {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  background: rgba(0, 229, 255, 0.06);
+  border-left: 2px solid #00ffa6;
+}
+
+.proto-step.warn {
+  border-left-color: #ffb900;
+}
+
+.proto-step .proto-dot {
+  color: #00ffa6;
+  font-size: 9px;
+}
+
+.proto-step.warn .proto-dot {
+  color: #ffb900;
+}
+
+.protocol-card.theme-combat {
+  border-color: rgba(255, 59, 92, 0.65);
+}
+
+.protocol-card.theme-amber {
+  border-color: rgba(255, 185, 0, 0.65);
+}
+
+.proto-games {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 4px;
+}
+
+.chip-btn.proto-chip {
+  border-color: rgba(231, 198, 130, 0.45);
+  color: #f3dba4;
+}
+
 .holo-orb-btns.hidden,
 .holo-news-btns.hidden,
 .holo-fin-btns.hidden,

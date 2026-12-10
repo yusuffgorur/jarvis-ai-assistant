@@ -65,7 +65,7 @@ def _get_app_version() -> str:
                 return val
     except Exception:
         pass
-    return "0.9.7-beta"
+    return "0.9.8-beta"
 
 # Ensure modern WebAssembly & ES module MIME types are always registered on Windows
 mimetypes.add_type("application/javascript", ".mjs")
@@ -408,6 +408,20 @@ class JarvisRequestHandler(BaseHTTPRequestHandler):
             return
         if path == "/api/drawing/save":
             self._send_json(save_blueprint_png(str(body.get("data_url", ""))))
+            return
+        if path == "/api/open-url":
+            import webbrowser
+
+            url = str(body.get("url", "")).strip()
+            if not url.lower().startswith(("http://", "https://")):
+                self._send_json({"ok": False, "message": "Geçersiz URL."}, HTTPStatus.BAD_REQUEST)
+                return
+            try:
+                webbrowser.open(url)
+                add_log("HUD.WEB", f"Tarayıcıda açıldı: {url[:70]}")
+                self._send_json({"ok": True})
+            except Exception as exc:
+                self._send_json({"ok": False, "message": str(exc)}, HTTPStatus.INTERNAL_SERVER_ERROR)
             return
 
         if path == "/api/quick-action":

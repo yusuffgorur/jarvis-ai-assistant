@@ -5,6 +5,26 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ---
 
+## [v0.9.8-beta] — 2026-12-10 (Stark Protocols, Epic Games & Window Switcher)
+
+### Added
+- **One-Command Stark Scenario Protocols (`brain.py`, `app.js`, `styles.css`, `index.html`)**:
+  - **Sabah Brifingi (`morning_briefing`)**: Parallel live weather, Dolar/Euro/Gram Altın quotes, top 3 Turkey headlines, and pending tasks rendered in a rich Stark Briefing Card with spoken summary.
+  - **Oyun Modu (`gaming_mode`)**: Switches to Combat Red HUD, raises audio, prepares Steam/Discord, and renders clickable game-launch chips for all installed Steam + Epic Games titles.
+  - **Odak / Pomodoro Modu (`focus_mode`)**: Switches to Amber HUD and launches a 25-minute (or custom duration, e.g. `"45 dakikalık pomodoro"`) persistent alarm timer.
+  - **Dinlenme / Sinema Modu (`chill_mode`)**: Switches to calm Cyan HUD and softens volume & screen brightness.
+  - Added one-click Protocol quick-launch chips above the command input bar.
+- **Epic Games Auto-Scanner & Unified Game Launcher (`system_control.py`, `brain.py`)**:
+  - Automatically scans **Epic Games Launcher v2** (`com.epicgames.eglv2/installations.jsonl` + `v1-items`), classic **Launcher v1** (`ProgramData/Epic/.../Manifests`), and Desktop `.url` shortcuts alongside Steam libraries.
+  - Supports `"Epic'ten <oyun> aç"`, `"<oyun> aç"` (store-agnostic Steam + Epic search), `"Epic oyunlarımı listele"`, and `"Yüklü oyunlarım neler?"`.
+- **Voice Window Switcher & Management (`system_control.py`, `brain.py`)**:
+  - 64-bit Win32 `EnumWindows` + `AttachThreadInput` foreground focus: `"Spotify ekranına geç"`, `"Chrome'a geç"`, `"Discord'u öne getir"`, `"Jarvis ekranına dön"`, `"Önceki pencereye geç"`, `"Pencereyi küçült/büyüt"`, and `"Açık pencereleri listele"` (auto-launches known closed apps cleanly).
+
+### Fixed
+- **Hologram News `TARAYICIDA AÇ` Button (`server.py`, `hologram.js`)**: Added `POST /api/open-url` (`webbrowser.open`) so opening articles from the Hologram News Wall is never blocked by Edge/Chrome popup blockers during Air-Pinch gestures or standalone `--app` mode.
+
+---
+
 ## [v0.9.7-beta] — 2026-12-10 (Live HUD Version Badge)
 
 ### Added

@@ -710,9 +710,16 @@ class StarkHologramLab {
       this._showPcToast("HABER KAPATILDI", "255, 185, 0", 850);
       return true;
     }
-    if (b.id === "open" && item?.link) {
+    if (b.id === "open" && (item?.link || item?.url)) {
+      const targetUrl = item.link || item.url;
       this.sfx?.confirm();
-      window.open(item.link, "_blank", "noopener");
+      fetch("/api/open-url", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url: targetUrl }),
+      }).catch(() => {
+        window.open(targetUrl, "_blank", "noopener");
+      });
       this._showPcToast("HABER TARAYICIDA AÇILDI", "0, 255, 166", 1100);
       return true;
     }

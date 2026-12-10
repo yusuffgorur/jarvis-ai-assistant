@@ -2,11 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
 import random
 import re
 import urllib.error
 import urllib.request
 from datetime import datetime
+from pathlib import Path
 from typing import Any
 
 from .config import load_config
@@ -27,7 +29,12 @@ from .system_control import (
     control_brightness,
     control_window,
     get_telemetry,
+    launch_any_game,
+    launch_epic_game,
     launch_steam_game,
+    list_all_games,
+    list_epic_games,
+    list_open_windows,
     list_steam_games,
     lock_workstation,
     minimize_jarvis_window,
@@ -38,9 +45,11 @@ from .system_control import (
     play_youtube,
     power_control,
     run_terminal_command,
+    switch_to_window,
     take_screenshot,
 )
-from .tools import evaluate_math, get_news, get_weather, search_knowledge, translate_text
+from concurrent.futures import ThreadPoolExecutor
+from .tools import evaluate_math, get_finance_snapshot, get_news, get_weather, search_knowledge, translate_text
 
 TR_DAYS = ["Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar"]
 TR_MONTHS = [
@@ -131,12 +140,42 @@ def get_brain_status() -> dict[str, Any]:
 # ---- Unified Tool Dispatcher (used by both LLM function calling and local NLU) ----
 def execute_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
     cfg = load_config()
+    if name == "run_protocol":
+        proto = str(args.get("protocol", "morning_briefing")).strip().lower()
+        mins = int(args.get("duration_minutes") or 25)
+        res = _run_stark_protocol(proto, cfg, duration_min=mins)
+        return {
+            "tool": name,
+            "result": {"ok": True, "message": res["reply"]},
+            "card": res.get("card"),
+            "hud_mode": res.get("hud_mode"),
+            "refresh": res.get("refresh", []),
+            "speak_text": res.get("speak_text"),
+        }
     if name == "open_app":
         res = open_application(str(args.get("app_name", "")))
         return {"tool": name, "result": res}
     if name == "launch_steam_game":
         res = launch_steam_game(str(args.get("game_name", "")))
         return {"tool": name, "result": res}
+    if name == "launch_epic_game":
+        res = launch_epic_game(str(args.get("game_name", "")))
+        return {"tool": name, "result": res}
+    if name == "launch_any_game":
+        res = launch_any_game(str(args.get("game_name", "")))
+        return {"tool": name, "result": res}
+    if name == "list_epic_games":
+        games = list_epic_games()
+        if not games:
+            return {"tool": name, "result": {"ok": False, "games": [], "message": "Bilgisayarda yüklü Epic Games oyunu bulunamadı, efendim."}}
+        names = ", ".join(g["name"] for g in games[:15])
+        return {"tool": name, "result": {"ok": True, "games": games, "message": f"Epic Games kütüphanenizde {len(games)} yüklü oyun bulundu, efendim: {names}."}}
+    if name == "list_all_games":
+        games = list_all_games()
+        if not games:
+            return {"tool": name, "result": {"ok": False, "games": [], "message": "Bilgisayarda yüklü Steam veya Epic Games oyunu bulunamadı, efendim."}}
+        names = ", ".join(f"{g['name']} ({g['platform']})" for g in games[:15])
+        return {"tool": name, "result": {"ok": True, "games": games, "message": f"Bilgisayarınızda toplam {len(games)} yüklü oyun bulundu, efendim: {names}."}}
     if name == "list_steam_games":
         games = list_steam_games()
         if not games:
@@ -171,6 +210,23 @@ def execute_tool(name: str, args: dict[str, Any]) -> dict[str, Any]:
     if name == "window_control":
         res = control_window(str(args.get("action", "desktop")))
         return {"tool": name, "result": res}
+    if name == "switch_window":
+        res = switch_to_window(str(args.get("target", "")))
+        return {"tool": name, "result": res}
+    if name == "list_windows":
+        wins = list_open_windows()
+        if not wins:
+            return {"tool": name, "result": {"ok": True, "windows": [], "message": "Şu an açık uygulama penceresi görünmüyor, efendim."}}
+        names = ", ".join(w["title"][:36] for w in wins[:10])
+        more = f" (+{len(wins) - 10} pencere daha)" if len(wins) > 10 else ""
+        return {
+            "tool": name,
+            "result": {
+                "ok": True,
+                "windows": wins,
+                "message": f"Şu an {len(wins)} açık pencere var, efendim: {names}{more}.",
+            },
+        }
     if name == "audio_control":
         res = control_audio(str(args.get("action", "mute")), int(args.get("steps", 5)))
         return {"tool": name, "result": res}
@@ -305,6 +361,29 @@ TOOL_DEFINITIONS = [
                 "target_lang": {"type": "string", "enum": ["en", "tr", "de", "fr", "es"]},
             },
             "required": ["text"],
+        },
+    },
+    {
+        "name": "run_protocol",
+        "description": "Tek komutluk Stark senaryo protokolü çalıştırır: morning_briefing (Sabah/Günlük Brifing: hava+döviz+haber+görev), gaming_mode (Oyun Modu: kırmızı tema+Steam+ses), focus_mode (Odak/Pomodoro Modu: altın tema+sayaç), chill_mode (Dinlenme/Sinema Modu).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "protocol": {"type": "string", "enum": ["morning_briefing", "gaming_mode", "focus_mode", "chill_mode"]},
+                "duration_minutes": {"type": "integer", "description": "Odak/Pomodoro modu için dakika (varsayılan 25)"},
+            },
+            "required": ["protocol"],
+        },
+    },
+    {
+        "name": "switch_window",
+        "description": "Windows'ta açık olan belirli bir uygulama veya sekme penceresini öne getirir (ör: Spotify ekranına geç, Chrome'a geç, Discord'u öne getir, Jarvis'e dön).",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "target": {"type": "string", "description": "Geçilecek uygulama veya pencere adı (ör: spotify, chrome, discord, vscode, steam, jarvis)"}
+            },
+            "required": ["target"],
         },
     },
     {
@@ -504,6 +583,198 @@ def _clean_polite_tr(text: str) -> str:
     return s
 
 
+def _run_stark_protocol(protocol: str, cfg: dict[str, Any], duration_min: int = 25) -> dict[str, Any]:
+    """Execute one-command Stark multi-step scenarios (Morning Briefing, Gaming, Focus/Pomodoro, Chill)."""
+    user_name = cfg.get("user_name") or "Efendim"
+    city = cfg.get("city") or "Kayseri"
+    proto = (protocol or "morning_briefing").strip().lower()
+
+    if proto == "morning_briefing":
+        now_dt = datetime.now()
+        hour = now_dt.hour
+        greet = "Günaydın" if 5 <= hour < 12 else ("İyi günler" if 12 <= hour < 18 else "İyi akşamlar")
+        time_str = now_dt.strftime("%H:%M")
+        date_str = f"{now_dt.day} {TR_MONTHS[now_dt.month]} {now_dt.year} {TR_DAYS[now_dt.weekday()]}"
+
+        wx_data: dict[str, Any] = {}
+        fin_data: dict[str, Any] = {}
+        news_data: dict[str, Any] = {}
+        with ThreadPoolExecutor(max_workers=3) as pool:
+            f_wx = pool.submit(get_weather, city)
+            f_fin = pool.submit(get_finance_snapshot, False)
+            f_news = pool.submit(get_news, "", 3, False)
+            for key, fut in (("wx", f_wx), ("fin", f_fin), ("news", f_news)):
+                try:
+                    val = fut.result(timeout=12)
+                    if key == "wx":
+                        wx_data = val or {}
+                    elif key == "fin":
+                        fin_data = val or {}
+                    else:
+                        news_data = val or {}
+                except Exception:
+                    pass
+
+        tasks_all = list_tasks(30)
+        pending_tasks = [t for t in tasks_all if not t.get("done")]
+        notes_count = len(list_notes(30))
+
+        # Pick key finance quotes (USD/TRY, EUR/TRY, Gram Altın)
+        fin_picks = []
+        for item in fin_data.get("items") or []:
+            code = str(item.get("code") or "").upper()
+            if code in ("USDTRY", "EURTRY", "GAUTRY", "GAU"):
+                fin_picks.append(
+                    {
+                        "code": code,
+                        "name": item.get("name") or code,
+                        "price": item.get("price"),
+                        "unit": item.get("unit") or "₺",
+                        "change_pct": item.get("change_pct") or 0.0,
+                    }
+                )
+
+        news_items = [
+            {"title": n.get("title", ""), "source": n.get("source", ""), "link": n.get("link", "")}
+            for n in (news_data.get("items") or [])[:3]
+            if n.get("title")
+        ]
+
+        parts = [f"{greet}, {user_name}. Saat {time_str}, {date_str}."]
+        if wx_data.get("ok"):
+            parts.append(
+                f"{wx_data.get('city', city)} şu an {round(float(wx_data.get('temp', 0)))} derece, "
+                f"{str(wx_data.get('condition', '')).lower()}."
+            )
+        if fin_picks:
+            fin_bits = []
+            for fp in fin_picks:
+                p_val = fp.get("price")
+                if isinstance(p_val, (int, float)):
+                    lbl = "Dolar" if fp["code"] == "USDTRY" else ("Euro" if fp["code"] == "EURTRY" else "Gram Altın")
+                    fin_bits.append(f"{lbl} {p_val:,.2f} TL".replace(",", "X").replace(".", ",").replace("X", "."))
+            if fin_bits:
+                parts.append("Piyasalarda " + ", ".join(fin_bits) + ".")
+        if pending_tasks:
+            first_t = pending_tasks[0]["title"]
+            parts.append(f"Bekleyen {len(pending_tasks)} göreviniz var; ilki: {first_t}.")
+        else:
+            parts.append("Bekleyen aktif göreviniz yok.")
+        if news_items:
+            parts.append("Öne çıkan başlık: " + news_items[0]["title"] + ".")
+
+        reply = " ".join(parts)
+        add_log("PROTO.BRIEF", f"Günlük brifing sunuldu ({city}, {len(news_items)} haber, {len(pending_tasks)} görev)")
+        return {
+            "reply": reply,
+            "speak_text": reply[:540],
+            "card": {
+                "type": "briefing",
+                "data": {
+                    "greeting": f"{greet.upper()} // GÜNLÜK STARK BRİFİNGİ",
+                    "time": time_str,
+                    "date": date_str,
+                    "city": wx_data.get("city", city),
+                    "weather": wx_data if wx_data.get("ok") else None,
+                    "finance": fin_picks,
+                    "news": news_items,
+                    "tasks": [t["title"] for t in pending_tasks[:4]],
+                    "tasks_count": len(pending_tasks),
+                    "notes_count": notes_count,
+                },
+            },
+            "provider": "local",
+        }
+
+    if proto == "gaming_mode":
+        steps: list[dict[str, str]] = []
+        steps.append({"label": "HUD Protokolü", "detail": "Kırmızı Savaş (Combat) aktif", "state": "ok"})
+
+        control_audio("up", 4)
+        steps.append({"label": "Sistem Sesi", "detail": "Oyun seviyesi (+4 adım) yükseltildi", "state": "ok"})
+
+        # Check Steam & Discord presence cleanly
+        open_apps = open_application("steam")
+        steps.append({"label": "Steam İstemcisi", "detail": "Hazır / başlatıldı" if open_apps.get("ok") else "Bulunamadı", "state": "ok" if open_apps.get("ok") else "warn"})
+
+        # Launch Discord only if installed on PC
+        discord_dir = Path(os.environ.get("LOCALAPPDATA", "")) / "Discord"
+        if discord_dir.exists():
+            open_application("discord")
+            steps.append({"label": "Discord Sesli Sohbet", "detail": "Hazır / başlatıldı", "state": "ok"})
+
+        games = list_all_games()
+        game_names = [g["name"] for g in games[:8]]
+        if game_names:
+            steps.append({"label": "Oyun Kütüphanesi (Steam + Epic)", "detail": f"{len(games)} oyun hazır: {', '.join(game_names[:4])}", "state": "ok"})
+
+        add_log("PROTO.GAME", f"Oyun Modu aktif edildi ({len(games)} oyun hazır)")
+        games_hint = f" Yüklü oyunlarınız: {', '.join(game_names[:4])}. Hangisini açayım?" if game_names else ""
+        reply = f"Oyun protokolü devreye alındı, {user_name}. Savaş arayüzü aktif, ses yükseltildi ve oyun kütüphaneniz hazır.{games_hint}"
+        return {
+            "reply": reply,
+            "hud_mode": "combat",
+            "card": {
+                "type": "protocol",
+                "data": {
+                    "code": "PROTOCOL // GAMING MODE",
+                    "theme": "combat",
+                    "steps": steps,
+                    "games": game_names,
+                },
+            },
+            "provider": "local",
+        }
+
+    if proto == "focus_mode":
+        mins = max(5, min(180, int(duration_min or 25)))
+        add_timer(f"Odak / Pomodoro ({mins} dk)", mins * 60)
+        control_audio("down", 2)
+        steps = [
+            {"label": "HUD Protokolü", "detail": "Altın Analiz (Amber) aktif", "state": "ok"},
+            {"label": "Pomodoro Sayacı", "detail": f"{mins} dakikalık odak zamanlayıcısı başlatıldı", "state": "ok"},
+            {"label": "Akustik Ortam", "detail": "Sistem sesi hafifçe yumuşatıldı", "state": "ok"},
+        ]
+        add_log("PROTO.FOCUS", f"Odak / Pomodoro Modu başlatıldı ({mins} dk)")
+        return {
+            "reply": f"Odak protokolü aktif, {user_name}. Altın analiz temasına geçildi ve {mins} dakikalık Pomodoro sayacınız başlatıldı. Süre dolduğunda size haber vereceğim.",
+            "hud_mode": "amber",
+            "refresh": ["timers"],
+            "card": {
+                "type": "protocol",
+                "data": {
+                    "code": f"PROTOCOL // FOCUS ({mins} DK)",
+                    "theme": "amber",
+                    "steps": steps,
+                },
+            },
+            "provider": "local",
+        }
+
+    # chill_mode ("Dinlenme / Sinema / Gece Modu")
+    control_audio("down", 3)
+    control_brightness("down")
+    steps = [
+        {"label": "HUD Protokolü", "detail": "Sakin Siyan arayüz aktif", "state": "ok"},
+        {"label": "Sistem Sesi", "detail": "Dinlenme seviyesi (-3 adım) düşürüldü", "state": "ok"},
+        {"label": "Ekran Parlaklığı", "detail": "Göz yormayan seviyeye ayarlandı", "state": "ok"},
+    ]
+    add_log("PROTO.CHILL", "Dinlenme / Sinema Modu aktif edildi")
+    return {
+        "reply": f"Dinlenme protokolü devrede, {user_name}. Arayüz sakin siyan moda alındı, ses ve parlaklık yumuşatıldı. Keyifli vakitler.",
+        "hud_mode": "cyan",
+        "card": {
+            "type": "protocol",
+            "data": {
+                "code": "PROTOCOL // CHILL & CINEMA",
+                "theme": "cyan",
+                "steps": steps,
+            },
+        },
+        "provider": "local",
+    }
+
+
 # ---- Built-in Smart Local Command & Conversational Engine (Works 100% Without API Keys!) ----
 def _try_local_command(
     text: str,
@@ -514,12 +785,71 @@ def _try_local_command(
     raw = _clean_polite_tr(text)
     low = raw.lower()
     norm = _normalize_tr(raw)
-    user_name = cfg.get("user_name") or "Efendim"
-
-    # 1. Stark Protocols / Hologram Lab / Easter Eggs
     ascii_norm = (
         norm.replace("ç", "c").replace("ğ", "g").replace("ö", "o").replace("ş", "s").replace("ü", "u")
     )
+    user_name = cfg.get("user_name") or "Efendim"
+
+    # 0. One-Command Stark Scenarios / Protocols (Morning Briefing, Gaming Mode, Focus/Pomodoro, Chill Mode)
+    if any(
+        k in ascii_norm
+        for k in (
+            "sabah brifing",
+            "gunluk brifing",
+            "brifing ver",
+            "brifingi ver",
+            "brifingi baslat",
+            "gunluk ozet",
+            "gune basla",
+            "gunun ozeti",
+            "sabah ozeti",
+            "morning briefing",
+        )
+    ):
+        return _run_stark_protocol("morning_briefing", cfg)
+
+    if any(
+        k in ascii_norm
+        for k in (
+            "oyun modu",
+            "oyun protokol",
+            "oyuna hazirlan",
+            "gaming mode",
+            "oyun zamani",
+        )
+    ):
+        return _run_stark_protocol("gaming_mode", cfg)
+
+    if any(
+        k in ascii_norm
+        for k in (
+            "odak modu",
+            "odaklanma modu",
+            "calisma modu",
+            "ders modu",
+            "pomodoro",
+            "odak protokol",
+            "focus mode",
+        )
+    ):
+        m_min = re.search(r"(\d+)\s*(?:dk|dakika|dakikalik)", ascii_norm)
+        mins = int(m_min.group(1)) if m_min else 25
+        return _run_stark_protocol("focus_mode", cfg, duration_min=mins)
+
+    if any(
+        k in ascii_norm
+        for k in (
+            "dinlenme modu",
+            "rahatlama modu",
+            "sinema modu",
+            "film modu",
+            "gece modu",
+            "chill mode",
+        )
+    ):
+        return _run_stark_protocol("chill_mode", cfg)
+
+    # 1. Stark Protocols / Hologram Lab / Easter Eggs
     if any(
         k in ascii_norm
         for k in (
@@ -909,6 +1239,49 @@ def _try_local_command(
         out = execute_tool("audio_control", {"action": "prev"})
         return {"reply": out["result"]["message"], "provider": "local"}
 
+    # 7b. Instant Window Switching & Management ("Spotify ekranına geç", "Chrome'a geç", "Önceki pencereye geç", "Açık pencereler")
+    if any(k in ascii_norm for k in ("acik pencereler", "hangi pencereler acik", "hangi uygulamalar acik", "pencereleri listele")):
+        out = execute_tool("list_windows", {})
+        return {"reply": out["result"]["message"], "provider": "local"}
+
+    if any(k in ascii_norm for k in ("onceki pencere", "diger pencere", "pencere degistir", "alt tab", "baska pencereye gec", "eski pencereye don")):
+        out = execute_tool("window_control", {"action": "previous"})
+        return {"reply": out["result"]["message"], "provider": "local"}
+
+    if any(k in ascii_norm for k in ("pencereyi kucult", "pencereyi alta al", "alta al", "simge durumuna")):
+        out = execute_tool("window_control", {"action": "minimize"})
+        return {"reply": out["result"]["message"], "provider": "local"}
+
+    if any(k in ascii_norm for k in ("pencereyi buyut", "ekrani kapla")):
+        out = execute_tool("window_control", {"action": "maximize"})
+        return {"reply": out["result"]["message"], "provider": "local"}
+
+    if ascii_norm in ("ekranina don", "ekranina gec", "penceresine don", "penceresine gec", "jarvise gec", "jarvise don", "jarvis e gec", "jarvis e don", "jarvisi one getir", "jarvis i one getir", "kendini one getir", "ana ekrana don", "e gec", "e don", "i one getir", "i one al"):
+        out = execute_tool("switch_window", {"target": "jarvis"})
+        return {"reply": out["result"]["message"], "provider": "local"}
+
+    win_switch_patterns = [
+        r"^(?:jarvis\s*,\s*)?(.+?)\s+(?:ekran[ıi]na|penceresine|uygulamas[ıi]na|sayfas[ıi]na|sekmesine)\s+(?:ge[çc]|d[öo]n|atla)$",
+        r"^(?:jarvis\s*,\s*)?(.+?)\s+(?:ekran[ıi]n[ıi]|penceresini|uygulamas[ıi]n[ıi])\s+(?:[öo]ne\s+getir|[öo]ne\s+al|g[öo]ster|getir)$",
+        r"^(?:jarvis\s*,\s*)?(.+?)\s+(?:[öo]ne\s+getir|[öo]ne\s+al)$",
+        r"^(?:jarvis\s*,\s*)?(.+?)(?:\s+y?[ae]|'y?[ae]|(?<=[aeıioöuü])y[ae]|[ae])\s+(?:ge[çc]|d[öo]n)$",
+        r"^(?:jarvis\s*,\s*)?(?:switch\s+to|focus|go\s+to)\s+(.+)$",
+    ]
+    for ws_pat in win_switch_patterns:
+        ws_m = re.search(ws_pat, raw, re.IGNORECASE)
+        if ws_m:
+            win_q = ws_m.group(1).strip(" ,:;'\"")
+            win_q = re.sub(r"^(?:bana\s+|l[üu]tfen\s+|hemen\s+|şimdi\s+|simdi\s+)+", "", win_q, flags=re.IGNORECASE).strip()
+            win_q = re.sub(r"'(?:y?[ae]|y?[ıiuü]|n[ıiuü]n)\b", "", win_q, flags=re.IGNORECASE).strip()
+            # Clean trailing Turkish accusative/dative without apostrophe on known app names ("spotifya", "chromea", "spotifyi")
+            win_q = re.sub(r"\b(spotify|chrome|edge|discord|steam|youtube|whatsapp|telegram|jarvis|carvis|vscode|notepad|word|excel|obs|paint)(?:y?[ae]|y?[ıiuü])\b", r"\1", win_q, flags=re.IGNORECASE).strip()
+            win_norm = _normalize_tr(win_q)
+            # Exclude non-window phrases like "sonraki şarkıya geç", "altın moda geç", "hava durumuna geç", "masaüstüne dön"
+            skip_words = ("sarki", "parca", "muzik", "mod", "tema", "masaustu", "hava", "haber", "finans", "cizim", "kure", "hologram", "bunu", "oraya", "geri", "ileri", "sonraki", "onceki", "diger", "uyku")
+            if win_q and len(win_q) >= 2 and not any(sw in win_norm for sw in skip_words):
+                out = execute_tool("switch_window", {"target": win_q})
+                return {"reply": out["result"]["message"], "provider": "local"}
+
     # 8. Terminal execution ("komut çalıştır: ipconfig" or "terminal: dir")
     term_match = re.match(r"^(?:komut\s+[çc]al[ıi][şs]t[ıi]r|terminal|powershell|cmd)\s*[:,-]\s*(.+)$", raw, re.IGNORECASE)
     if term_match:
@@ -920,30 +1293,59 @@ def _try_local_command(
             "provider": "local",
         }
 
-    # 8b. Steam Library & Direct Steam Game Launcher ("Steam'den CS2 aç", "Steamdan GTA 5 başlat", "Steam oyunlarımı listele")
-    if any(k in ascii_norm for k in ("steam oyunlar", "steam kutuphane", "yuklu oyunlar", "yuklu steam", "hangi oyunlarim var", "steamde hangi oyun")):
+    # 8b. Steam + Epic Games Library & Direct Game Launcher
+    if any(k in ascii_norm for k in ("epic oyunlar", "epic games oyunlar", "epic kutuphane", "epicde hangi oyun", "epicte hangi oyun")):
+        out = execute_tool("list_epic_games", {})
+        return {"reply": out["result"]["message"], "provider": "local"}
+    if any(k in ascii_norm for k in ("steam oyunlar", "steam kutuphane", "steamde hangi oyun")):
         out = execute_tool("list_steam_games", {})
         return {"reply": out["result"]["message"], "provider": "local"}
+    if any(k in ascii_norm for k in ("yuklu oyunlar", "hangi oyunlarim var", "oyunlarimi listele", "oyun kutuphanem")):
+        out = execute_tool("list_all_games", {})
+        return {"reply": out["result"]["message"], "provider": "local"}
+
+    def _clean_game_query(raw_g: str) -> str:
+        gq = raw_g.strip(" ,:;'\"")
+        gq = re.sub(r"^(?:bana\s+|l[üu]tfen\s+|bi\s+|bir\s+)+", "", gq, flags=re.IGNORECASE).strip()
+        gq = re.sub(r"\s+(?:adl[ıi]|isimli)?\s*(?:oyununu|oyunu|oyun)$", "", gq, flags=re.IGNORECASE).strip()
+        gq = re.sub(r"'(?:y?[ıiuü]|n?[ıiuü]n|d[ae]n|t[ae]n)\b", "", gq, flags=re.IGNORECASE).strip()
+        gq = re.sub(r"\s+(?:y[ıiuü]|n[ıiuü]|[ıiuü])$", "", gq, flags=re.IGNORECASE).strip()
+        gq = re.sub(r"(\d)\s*(?:y?[ıiuü]|n[ıiuü])$", r"\1", gq, flags=re.IGNORECASE).strip()
+        return gq
+
+    epic_patterns = [
+        r"epic(?:\s+games)?(?:'dan|'den|'da|'de|'tan|'ten|'ta|'te|dan|den|da|de|tan|ten|ta|te|\s+[üu]zerinden|\s+[üu]zerinde)?\s+(.+?)\s+(?:(?:adl[ıi]|isimli)\s+)?(?:oyununu|oyunu|oyun)?\s*(?:a[çc]|ba[şs]lat|oyna|oynat|[çc]al[ıi][şs]t[ıi]r|gir)$",
+        r"(.+?)\s+(?:oyununu|oyunu)?\s*epic(?:\s+games)?(?:'dan|'den|'da|'de|'tan|'ten|'ta|'te|dan|den|da|de|tan|ten|\s+[üu]zerinden)?\s+(?:a[çc]|ba[şs]lat|oyna|oynat|[çc]al[ıi][şs]t[ıi]r|gir)$",
+        r"^(?:jarvis\s*,?\s*)?epic(?:\s+games)?\s+(?:play|launch|a[çc]|ba[şs]lat|oyna)\s+(.+)$",
+    ]
+    for ep_pat in epic_patterns:
+        ep_m = re.search(ep_pat, raw, re.IGNORECASE)
+        if ep_m:
+            game_q = _clean_game_query(ep_m.group(1))
+            if game_q and len(game_q) >= 2 and _normalize_tr(game_q) not in ("epic", "epic games", "oyun", "bir oyun"):
+                out = execute_tool("launch_epic_game", {"game_name": game_q})
+                return {"reply": out["result"]["message"], "provider": "local"}
 
     steam_patterns = [
         r"steam(?:'dan|'den|'da|'de|'ta|'te|dan|den|da|de|ta|te|\s+[üu]zerinden|\s+[üu]zerinde)?\s+(.+?)\s+(?:(?:adl[ıi]|isimli)\s+)?(?:oyununu|oyunu|oyun)?\s*(?:a[çc]|ba[şs]lat|oyna|oynat|[çc]al[ıi][şs]t[ıi]r|gir)$",
         r"(.+?)\s+(?:oyununu|oyunu)?\s*steam(?:'dan|'den|'da|'de|'ta|'te|dan|den|da|de|\s+[üu]zerinden)?\s+(?:a[çc]|ba[şs]lat|oyna|oynat|[çc]al[ıi][şs]t[ıi]r|gir)$",
-        r"^(?:jarvis\s*,?\s*)?(.+?)\s+(?:oyununu|oyunu)\s+(?:a[çc]|ba[şs]lat|oyna|[çc]al[ıi][şs]t[ıi]r)$",
         r"^(?:jarvis\s*,?\s*)?steam\s+(?:play|launch|a[çc]|ba[şs]lat|oyna)\s+(.+)$",
     ]
     for st_pat in steam_patterns:
         st_m = re.search(st_pat, raw, re.IGNORECASE)
         if st_m:
-            game_q = st_m.group(1).strip(" ,:;'\"")
-            game_q = re.sub(r"^(?:bana\s+|l[üu]tfen\s+|bi\s+|bir\s+)+", "", game_q, flags=re.IGNORECASE).strip()
-            game_q = re.sub(r"\s+(?:adl[ıi]|isimli)?\s*(?:oyununu|oyunu|oyun)$", "", game_q, flags=re.IGNORECASE).strip()
-            game_q = re.sub(r"'(?:y?[ıiuü]|n?[ıiuü]n|d[ae]n|t[ae]n)\b", "", game_q, flags=re.IGNORECASE).strip()
-            # Strip standalone Turkish accusative particles ("ets 2 yi", "gta 5 i", "assetto corsa yı", "ets2yi")
-            game_q = re.sub(r"\s+(?:y[ıiuü]|n[ıiuü]|[ıiuü])$", "", game_q, flags=re.IGNORECASE).strip()
-            game_q = re.sub(r"(\d)\s*(?:y?[ıiuü]|n[ıiuü])$", r"\1", game_q, flags=re.IGNORECASE).strip()
+            game_q = _clean_game_query(st_m.group(1))
             if game_q and len(game_q) >= 2 and _normalize_tr(game_q) not in ("steam", "oyun", "bir oyun"):
                 out = execute_tool("launch_steam_game", {"game_name": game_q})
                 return {"reply": out["result"]["message"], "provider": "local"}
+
+    # Generic "<game> oyununu aç" -> searches BOTH Steam and Epic Games!
+    any_game_m = re.search(r"^(?:jarvis\s*,?\s*)?(.+?)\s+(?:oyununu|oyunu)\s+(?:a[çc]|ba[şs]lat|oyna|[çc]al[ıi][şs]t[ıi]r)$", raw, re.IGNORECASE)
+    if any_game_m:
+        game_q = _clean_game_query(any_game_m.group(1))
+        if game_q and len(game_q) >= 2 and _normalize_tr(game_q) not in ("steam", "epic", "epic games", "oyun", "bir oyun"):
+            out = execute_tool("launch_any_game", {"game_name": game_q})
+            return {"reply": out["result"]["message"], "provider": "local"}
 
     # 9. Spotify Track Playback (various natural Turkish & English phrasings)
     sp_patterns = [
@@ -1409,7 +1811,7 @@ def process_command(user_text: str) -> dict[str, Any]:
     return {
         "ok": True,
         "reply": reply_text,
-        "speak_text": _clean_for_speech(reply_text),
+        "speak_text": result.get("speak_text") or _clean_for_speech(reply_text),
         "provider": result.get("provider", provider),
         "card": result.get("card"),
         "refresh": result.get("refresh", []),

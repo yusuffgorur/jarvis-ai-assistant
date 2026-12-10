@@ -289,10 +289,12 @@ def open_application(app_name: str) -> dict[str, Any]:
             add_log("SYS.APP", f"Başlatıldı: {raw}")
             return {"ok": True, "label": raw, "message": f"{raw} uygulaması başlatıldı."}
 
-        # Check installed Steam games so even "CS2 aç" or "GTA 5 aç" works without saying "Steam'den"!
-        steam_games = list_steam_games()
-        matched_game, match_score = _match_installed_steam_game(raw, steam_games)
+        # Check installed Steam + Epic Games so even "CS2 aç" or "Tomb Raider aç" works without naming the store!
+        all_games = list_all_games()
+        matched_game, match_score = _match_installed_steam_game(raw, all_games)
         if matched_game and match_score >= 0.72:
+            if matched_game.get("platform") == "Epic Games":
+                return launch_epic_game(matched_game["name"])
             return launch_steam_game(matched_game["name"])
 
         # Fallback: Windows shell start
@@ -374,6 +376,17 @@ _STEAM_GAME_ALIASES: dict[str, str] = {
     "valheim": "valheim",
     "terraria": "terraria",
     "among us": "among us",
+    "tomb raider": "shadow of the tomb raider",
+    "shadow of the tomb raider": "shadow of the tomb raider",
+    "sottr": "shadow of the tomb raider",
+    "fortnite": "fortnite",
+    "rocket league": "rocket league",
+    "rl": "rocket league",
+    "fall guys": "fall guys",
+    "alan wake": "alan wake",
+    "hitman": "hitman",
+    "subnautica": "subnautica",
+    "batman": "batman arkham",
 }
 
 
@@ -593,6 +606,203 @@ def launch_steam_game(query: str) -> dict[str, Any]:
     }
 
 
+def list_epic_games() -> list[dict[str, str]]:
+    """Scan installed Epic Games titles across Launcher v2 (eglv2), Launcher v1 Manifests, and Desktop .url shortcuts."""
+    games_by_key: dict[str, dict[str, str]] = {}
+
+    def _add_epic(name: str, uri: str, app_id: str = "", install_dir: str = "") -> None:
+        clean_name = (name or "").strip()
+        if not clean_name or not uri:
+            return
+        low = clean_name.lower()
+        if any(skip in low for skip in ("epic online services", "unreal engine", "directx", "redistributable")):
+            return
+        key = (app_id or uri).lower()
+        if key not in games_by_key:
+            games_by_key[key] = {
+                "appid": app_id,
+                "name": clean_name,
+                "uri": uri,
+                "platform": "Epic Games",
+                "install_dir": install_dir,
+            }
+
+    # 1. Modern Epic Games Launcher v2 (%LOCALAPPDATA%\com.epicgames.eglv2\installations.jsonl + v1-items)
+    try:
+        eglv2 = Path(os.environ.get("LOCALAPPDATA", "")) / "com.epicgames.eglv2"
+        v1_items: dict[str, dict[str, Any]] = {}
+        v1_dir = eglv2 / "import-scan" / "v1-items"
+        if v1_dir.exists():
+            for f in v1_dir.glob("*.item"):
+                try:
+                    d = json.loads(f.read_text(encoding="utf-8", errors="ignore"))
+                    v1_items[f.stem.upper()] = d
+                    if d.get("AppName"):
+                        v1_items[str(d["AppName"]).lower()] = d
+                except Exception:
+                    continue
+
+        inst_file = eglv2 / "installations.jsonl"
+        if inst_file.exists():
+            for line in inst_file.read_text(encoding="utf-8", errors="ignore").splitlines():
+                line = line.strip()
+                if not line:
+                    continue
+                try:
+                    rec = json.loads(line)
+                except Exception:
+                    continue
+                if "installationId" not in rec or not rec.get("complete", False):
+                    continue
+                install_dir = str(rec.get("dir") or "")
+                if install_dir and not Path(install_dir).exists():
+                    continue
+                ns = str(rec.get("namespace") or "").strip()
+                item_id = str(rec.get("itemId") or "").strip()
+                art_id = str(rec.get("artifactId") or "").strip()
+                if not art_id:
+                    continue
+                if ns and item_id:
+                    uri = f"com.epicgames.launcher://apps/{ns}%3A{item_id}%3A{art_id}?action=launch&silent=true"
+                else:
+                    uri = f"com.epicgames.launcher://apps/{art_id}?action=launch&silent=true"
+
+                # Resolve human DisplayName from v1-items metadata or folder name
+                meta = v1_items.get(str(rec.get("installationId", "")).upper()) or v1_items.get(art_id.lower()) or {}
+                disp = str(meta.get("DisplayName") or "").strip()
+                if not disp and install_dir:
+                    # Insert spaces into CamelCase folder name if needed (e.g. ShadowoftheTombRaider)
+                    raw_folder = Path(install_dir).name
+                    disp = re.sub(r"(?<=[a-z])(?=[A-Z])", " ", raw_folder)
+                _add_epic(disp or art_id, uri, app_id=art_id, install_dir=install_dir)
+    except Exception:
+        pass
+
+    # 2. Classic Epic Games Launcher v1 (C:\ProgramData\Epic\EpicGamesLauncher\Data\Manifests\*.item)
+    try:
+        prog_data = Path(os.environ.get("PROGRAMDATA", r"C:\ProgramData"))
+        m_dir = prog_data / "Epic" / "EpicGamesLauncher" / "Data" / "Manifests"
+        if m_dir.exists():
+            for f in m_dir.glob("*.item"):
+                try:
+                    d = json.loads(f.read_text(encoding="utf-8", errors="ignore"))
+                    if d.get("bIsIncompleteInstall"):
+                        continue
+                    disp = str(d.get("DisplayName") or "").strip()
+                    app_name = str(d.get("AppName") or "").strip()
+                    ns = str(d.get("CatalogNamespace") or "").strip()
+                    item_id = str(d.get("CatalogItemId") or "").strip()
+                    install_dir = str(d.get("InstallLocation") or "")
+                    if install_dir and not Path(install_dir).exists():
+                        continue
+                    if ns and item_id and app_name:
+                        uri = f"com.epicgames.launcher://apps/{ns}%3A{item_id}%3A{app_name}?action=launch&silent=true"
+                    elif app_name:
+                        uri = f"com.epicgames.launcher://apps/{app_name}?action=launch&silent=true"
+                    else:
+                        continue
+                    _add_epic(disp, uri, app_id=app_name, install_dir=install_dir)
+                except Exception:
+                    continue
+    except Exception:
+        pass
+
+    # 3. Desktop & Start Menu Epic .url shortcuts fallback
+    try:
+        shortcut_dirs = [
+            Path.home() / "Desktop",
+            Path(os.environ.get("PUBLIC", r"C:\Users\Public")) / "Desktop",
+        ]
+        for sdir in shortcut_dirs:
+            if not sdir.exists():
+                continue
+            for uf in sdir.glob("*.url"):
+                try:
+                    txt = uf.read_text(encoding="utf-8", errors="ignore")
+                    m_u = re.search(r"URL\s*=\s*(com\.epicgames\.launcher://apps/[^\r\n]+)", txt, re.IGNORECASE)
+                    if m_u:
+                        uri = m_u.group(1).strip()
+                        # Extract artifactId at end of %3A chain so it deduplicates cleanly with v2/v1!
+                        m_id = re.search(r"(?:%3A|:|apps/)([A-Za-z0-9_-]+)(?:\?|$)", uri)
+                        aid = m_id.group(1) if m_id else uri
+                        _add_epic(uf.stem, uri, app_id=aid)
+                except Exception:
+                    continue
+    except Exception:
+        pass
+
+    return sorted(games_by_key.values(), key=lambda g: g["name"].lower())
+
+
+def list_all_games() -> list[dict[str, str]]:
+    """Return unified sorted list of installed games from both Steam and Epic Games."""
+    combined: list[dict[str, str]] = []
+    for g in list_steam_games():
+        item = dict(g)
+        item.setdefault("platform", "Steam")
+        combined.append(item)
+    combined.extend(list_epic_games())
+    return sorted(combined, key=lambda g: g["name"].lower())
+
+
+def launch_epic_game(query: str) -> dict[str, Any]:
+    """Find an installed Epic Games title by name/alias and launch it directly via com.epicgames.launcher://."""
+    clean_q = (query or "").strip()
+    games = list_epic_games()
+
+    if not clean_q:
+        return open_application("epic games")
+
+    if not games:
+        return {
+            "ok": False,
+            "games": [],
+            "message": "Bilgisayarda yüklü bir Epic Games oyunu bulunamadı, efendim.",
+        }
+
+    game, score = _match_installed_steam_game(clean_q, games)
+    if game and score >= 0.48:
+        try:
+            minimize_jarvis_window()
+            if os.name == "nt":
+                os.startfile(game["uri"])
+            add_log("SYS.EPIC", f"Epic Games oyunu başlatıldı: {game['name']}")
+            return {
+                "ok": True,
+                "game": game,
+                "message": f"Epic Games üzerinden '{game['name']}' başlatılıyor, efendim. İyi oyunlar.",
+            }
+        except Exception as exc:
+            add_log("SYS.EPIC", f"Epic Games başlatma hatası ({game['name']}): {exc}", "ERROR")
+            return {"ok": False, "message": f"'{game['name']}' başlatılırken hata oluştu: {exc}"}
+
+    sample_names = ", ".join(g["name"] for g in games[:6])
+    return {
+        "ok": False,
+        "games": games,
+        "message": f"Yüklü Epic Games oyunlarınız arasında '{clean_q}' bulunamadı, efendim. Yüklü oyunlarınız: {sample_names}.",
+    }
+
+
+def launch_any_game(query: str) -> dict[str, Any]:
+    """Search across BOTH Steam and Epic Games libraries and launch the best matching installed game."""
+    clean_q = (query or "").strip()
+    all_games = list_all_games()
+    if not clean_q or not all_games:
+        return launch_steam_game(clean_q)
+    game, score = _match_installed_steam_game(clean_q, all_games)
+    if game and score >= 0.48:
+        if game.get("platform") == "Epic Games":
+            return launch_epic_game(game["name"])
+        return launch_steam_game(game["name"])
+    sample_names = ", ".join(f"{g['name']} ({g['platform']})" for g in all_games[:6])
+    return {
+        "ok": False,
+        "games": all_games,
+        "message": f"Yüklü oyunlarınız arasında '{clean_q}' bulunamadı, efendim. Kurulu oyunlarınız: {sample_names}.",
+    }
+
+
 def open_web_search(query: str, engine: str = "google") -> dict[str, Any]:
     q = urllib.parse.quote_plus(query.strip())
     if engine == "youtube":
@@ -777,8 +987,258 @@ def control_brightness(action: str, level: int | None = None) -> dict[str, Any]:
         return {"ok": False, "message": f"Parlaklık ayarlanamadı: {exc}"}
 
 
+_WINDOW_IGNORE_TITLES = {
+    "program manager",
+    "windows input experience",
+    "msctfime ui",
+    "default ime",
+    "settings",
+    "ayarlar",
+    "microsoft text input application",
+}
+
+_WINDOW_ALIAS_MAP: dict[str, tuple[str, ...]] = {
+    "spotify": ("spotify.exe", "spotify"),
+    "chrome": ("chrome.exe", "google chrome"),
+    "google": ("chrome.exe", "google chrome"),
+    "tarayici": ("chrome.exe", "msedge.exe", "firefox.exe", "opera.exe", "brave.exe"),
+    "edge": ("msedge.exe", "microsoft edge"),
+    "firefox": ("firefox.exe", "mozilla firefox"),
+    "opera": ("opera.exe", "opera"),
+    "brave": ("brave.exe", "brave"),
+    "jarvis": ("j.a.r.v.i.s.", "jarvis"),
+    "carvis": ("j.a.r.v.i.s.", "jarvis"),
+    "hud": ("j.a.r.v.i.s.", "jarvis"),
+    "discord": ("discord.exe", "discord"),
+    "vscode": ("code.exe", "visual studio code"),
+    "vs code": ("code.exe", "visual studio code"),
+    "visual studio code": ("code.exe", "visual studio code"),
+    "kod": ("code.exe", "visual studio code"),
+    "steam": ("steam.exe", "steamwebhelper.exe", "steam"),
+    "epic": ("epicgameslauncher.exe", "epic games"),
+    "epic games": ("epicgameslauncher.exe", "epic games"),
+    "tomb raider": ("sottr.exe", "shadow of the tomb raider"),
+    "youtube": ("youtube",),
+    "whatsapp": ("whatsapp.exe", "whatsapp"),
+    "telegram": ("telegram.exe", "telegram"),
+    "notepad": ("notepad.exe", "not defteri", "notepad"),
+    "not defteri": ("notepad.exe", "not defteri", "notepad"),
+    "dosyalar": ("explorer.exe", "dosya gezgini", "file explorer"),
+    "dosya gezgini": ("explorer.exe", "dosya gezgini", "file explorer"),
+    "explorer": ("explorer.exe", "dosya gezgini", "file explorer"),
+    "terminal": ("windowsterminal.exe", "powershell.exe", "cmd.exe", "windows powershell"),
+    "powershell": ("windowsterminal.exe", "powershell.exe"),
+    "cmd": ("cmd.exe", "windowsterminal.exe"),
+    "ets 2": ("eurotrucks2.exe", "euro truck simulator"),
+    "ets2": ("eurotrucks2.exe", "euro truck simulator"),
+    "euro truck": ("eurotrucks2.exe", "euro truck simulator"),
+    "cs2": ("cs2.exe", "counter-strike"),
+    "cs 2": ("cs2.exe", "counter-strike"),
+    "counter strike": ("cs2.exe", "counter-strike"),
+    "assetto corsa": ("acs.exe", "assetto corsa", "content manager"),
+    "obs": ("obs64.exe", "obs studio"),
+    "word": ("winword.exe", "word"),
+    "excel": ("excel.exe", "excel"),
+    "paint": ("mspaint.exe", "paint"),
+    "hesap makinesi": ("calculatorapp.exe", "calc.exe", "hesap makinesi", "calculator"),
+}
+
+
+def list_open_windows() -> list[dict[str, Any]]:
+    """Enumerate all visible, titled top-level Windows application windows."""
+    if os.name != "nt":
+        return []
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    GWL_EXSTYLE = -20
+    WS_EX_TOOLWINDOW = 0x00000080
+
+    # Cache pid -> exe name once for speed
+    pid_exe: dict[int, str] = {}
+    for p in psutil.process_iter(["pid", "name"]):
+        try:
+            pid_exe[int(p.info["pid"])] = (p.info.get("name") or "").lower()
+        except Exception:
+            pass
+
+    windows: list[dict[str, Any]] = []
+    WNDENUMPROC = ctypes.WINFUNCTYPE(wintypes.BOOL, wintypes.HWND, wintypes.LPARAM)
+
+    def _cb(hwnd: int, _lparam: int) -> bool:
+        try:
+            h = wintypes.HWND(hwnd)
+            if not user32.IsWindowVisible(h):
+                return True
+            ex_style = user32.GetWindowLongW(h, GWL_EXSTYLE)
+            if ex_style & WS_EX_TOOLWINDOW:
+                return True
+            length = user32.GetWindowTextLengthW(h)
+            if length <= 0:
+                return True
+            buf = ctypes.create_unicode_buffer(length + 1)
+            user32.GetWindowTextW(h, buf, length + 1)
+            title = buf.value.strip()
+            if not title or title.lower() in _WINDOW_IGNORE_TITLES:
+                return True
+            pid = wintypes.DWORD(0)
+            user32.GetWindowThreadProcessId(h, ctypes.byref(pid))
+            exe = pid_exe.get(int(pid.value), "")
+            if exe in ("textinputhost.exe", "applicationframehost.exe") and title.lower() in ("settings", "ayarlar"):
+                return True
+            windows.append(
+                {
+                    "hwnd": int(hwnd),
+                    "title": title,
+                    "exe": exe,
+                    "minimized": bool(user32.IsIconic(h)),
+                }
+            )
+        except Exception:
+            pass
+        return True
+
+    user32.EnumWindows(WNDENUMPROC(_cb), 0)
+    return windows
+
+
+def _force_focus_hwnd(hwnd: int) -> bool:
+    """Reliably bring any Windows hwnd to the foreground (bypasses Windows foreground lock cleanly)."""
+    if os.name != "nt" or not hwnd:
+        return False
+    from ctypes import wintypes
+
+    user32 = ctypes.windll.user32
+    kernel32 = ctypes.windll.kernel32
+    SW_RESTORE = 9
+    SW_SHOW = 5
+    KEYEVENTF_KEYUP = 0x0002
+    VK_MENU = 0x12
+
+    try:
+        h = wintypes.HWND(hwnd)
+        if user32.IsIconic(h):
+            user32.ShowWindow(h, SW_RESTORE)
+        else:
+            user32.ShowWindow(h, SW_SHOW)
+
+        fg = user32.GetForegroundWindow()
+        fg_tid = user32.GetWindowThreadProcessId(wintypes.HWND(fg), None) if fg else 0
+        cur_tid = kernel32.GetCurrentThreadId()
+        attached = False
+        if fg_tid and fg_tid != cur_tid:
+            attached = bool(user32.AttachThreadInput(cur_tid, fg_tid, True))
+        try:
+            # Brief Alt tap unlocks SetForegroundWindow on strict Windows 10/11 policies
+            user32.keybd_event(VK_MENU, 0, 0, 0)
+            user32.keybd_event(VK_MENU, 0, KEYEVENTF_KEYUP, 0)
+            user32.BringWindowToTop(h)
+            user32.SetForegroundWindow(h)
+        finally:
+            if attached:
+                user32.AttachThreadInput(cur_tid, fg_tid, False)
+        return True
+    except Exception:
+        return False
+
+
+def _norm_win_text(s: str) -> str:
+    s = (s or "").replace("İ", "i").replace("I", "i").translate(_SPOTIFY_NORM_MAP).lower().replace("\u0307", "")
+    s = re.sub(r"[^a-z0-9\s\.]", " ", s)
+    return re.sub(r"\s+", " ", s).strip()
+
+
+def switch_to_window(target: str) -> dict[str, Any]:
+    """Focus an already-open Windows application/tab by name, or launch it cleanly if closed."""
+    raw_target = (target or "").strip()
+    norm_t = _norm_win_text(raw_target)
+    if not norm_t:
+        return {"ok": False, "message": "Hangi pencereye geçeceğimi anlayamadım, efendim."}
+
+    windows = list_open_windows()
+    want_jarvis = any(k in norm_t for k in ("jarvis", "carvis", "hud"))
+
+    # Resolve alias hints (exact key or substring match)
+    hints: list[str] = []
+    if norm_t in _WINDOW_ALIAS_MAP:
+        hints.extend(_WINDOW_ALIAS_MAP[norm_t])
+    else:
+        for k, vals in _WINDOW_ALIAS_MAP.items():
+            if k in norm_t or (len(norm_t) >= 4 and norm_t in k):
+                hints.extend(vals)
+    if norm_t not in hints:
+        hints.append(norm_t)
+
+    best_win: dict[str, Any] | None = None
+    best_score = 0.0
+    q_words = [w for w in norm_t.split() if len(w) >= 2]
+
+    for w in windows:
+        title_n = _norm_win_text(w["title"])
+        exe_n = (w["exe"] or "").lower()
+        is_jarvis_win = "j.a.r.v.i.s." in w["title"].lower() or "127.0.0.1:8765" in w["title"].lower()
+        if is_jarvis_win and not want_jarvis:
+            continue
+
+        score = 0.0
+        for h in hints:
+            h_n = _norm_win_text(h)
+            if h.endswith(".exe") and exe_n == h.lower():
+                score = max(score, 10.0)
+            elif h_n and h_n in title_n:
+                score = max(score, 9.0 if h_n == norm_t else 8.0)
+            elif h_n and exe_n.replace(".exe", "") == h_n:
+                score = max(score, 9.5)
+
+        if score == 0.0 and q_words:
+            hits = sum(1 for qw in q_words if qw in title_n or qw in exe_n)
+            if hits == len(q_words):
+                score = 7.0
+            elif hits > 0 and len(q_words) > 1:
+                score = 4.0 * (hits / len(q_words))
+
+        # Slight preference for non-minimized or shorter exact matches
+        if score > 0 and not w["minimized"]:
+            score += 0.2
+
+        if score > best_score:
+            best_score = score
+            best_win = w
+
+    if best_win and best_score >= 4.0:
+        ok = _force_focus_hwnd(best_win["hwnd"])
+        if ok:
+            short_title = best_win["title"][:48]
+            add_log("SYS.WINDOW", f"Pencereye geçildi: {short_title}")
+            return {
+                "ok": True,
+                "window": best_win["title"],
+                "message": f"{short_title} ekranına geçildi, efendim.",
+            }
+
+    # Not currently open — if it's a known launchable app, start it smoothly instead of failing!
+    launchable_keys = (
+        "spotify", "chrome", "google", "edge", "firefox", "opera", "brave", "discord",
+        "steam", "vscode", "vs code", "visual studio code", "notepad", "not defteri",
+        "calculator", "hesap makinesi", "youtube", "whatsapp", "telegram", "paint",
+        "terminal", "powershell", "cmd", "dosyalar", "explorer",
+    )
+    if norm_t in _WINDOW_ALIAS_MAP or any(k in norm_t for k in launchable_keys):
+        opened = open_application(raw_target)
+        if opened.get("ok"):
+            return {
+                "ok": True,
+                "message": f"{raw_target} açık değildi, sizin için başlattım, efendim.",
+            }
+
+    return {
+        "ok": False,
+        "message": f"Şu an açık '{raw_target}' penceresi bulunamadı, efendim.",
+    }
+
+
 def control_window(action: str) -> dict[str, Any]:
-    """Quick Windows desktop/window shortcuts (show desktop, close window, fullscreen)."""
+    """Quick Windows desktop/window shortcuts (show desktop, switch previous, minimize, maximize, close, fullscreen)."""
     user32 = ctypes.windll.user32
     KEYEVENTF_KEYUP = 0x0002
     try:
@@ -790,6 +1250,24 @@ def control_window(action: str) -> dict[str, Any]:
             user32.keybd_event(0x44, 0, KEYEVENTF_KEYUP, 0)
             user32.keybd_event(0x5B, 0, KEYEVENTF_KEYUP, 0)
             return {"ok": True, "message": "Masaüstü gösteriliyor, efendim."}
+        if action in ("previous", "switch"):
+            # Alt + Tab
+            user32.keybd_event(0x12, 0, 0, 0)
+            user32.keybd_event(0x09, 0, 0, 0)
+            time.sleep(0.05)
+            user32.keybd_event(0x09, 0, KEYEVENTF_KEYUP, 0)
+            user32.keybd_event(0x12, 0, KEYEVENTF_KEYUP, 0)
+            return {"ok": True, "message": "Önceki pencereye geçildi, efendim."}
+        if action == "minimize":
+            fg = user32.GetForegroundWindow()
+            if fg:
+                user32.ShowWindow(fg, 6)  # SW_MINIMIZE
+            return {"ok": True, "message": "Aktif pencere küçültüldü, efendim."}
+        if action == "maximize":
+            fg = user32.GetForegroundWindow()
+            if fg:
+                user32.ShowWindow(fg, 3)  # SW_MAXIMIZE
+            return {"ok": True, "message": "Aktif pencere büyütüldü, efendim."}
         if action == "close":
             # Alt + F4
             user32.keybd_event(0x12, 0, 0, 0)
